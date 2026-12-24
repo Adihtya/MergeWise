@@ -572,6 +572,83 @@ test("MergeWise browser checks", async (t) => {
       assert.equal(query.get("free"), "1");
       await p.close();
     });
+  for (const width of [390, 1280])
+    await t.test("Historical medians " + width, async () => {
+      const p = await b.newPage({ viewport: { width, height: 800 } });
+      p.setDefaultTimeout(5000);
+      const prefs = {
+        type: "All types",
+        age: "0",
+        sort: "Newest",
+        q: "",
+        response: "24",
+        review: "72",
+        merge: "168",
+      };
+      const data = {
+        prefs,
+        tech: [],
+        saved: [],
+        developer: { ...prefs, tech: [] },
+      };
+      await p.route("**/me", (r) =>
+        r.fulfill({ json: { user: { id: 88, login: "test" }, profile: data } }),
+      );
+      await p.route("**/profile", (r) => r.fulfill({ json: {} }));
+      await p.route("**/linked", (r) => r.fulfill({ json: [] }));
+      await p.route("https://avatars.githubusercontent.com/**", (r) =>
+        r.abort(),
+      );
+      await p.route("**/search?*", (r) =>
+        r.fulfill({
+          json: {
+            items: [1, 2, 3, 4, 5, 6, 6].map((n, i) => ({
+              repo: "org/r" + n,
+              title: "Issue " + i,
+              number: i + 1,
+              url: "https://github.com/org/r" + n + "/issues/" + (i + 1),
+              date: new Date().toISOString(),
+              matches: [],
+              labels: [],
+              comments: 0,
+            })),
+          },
+        }),
+      );
+      let calls = 0;
+      await p.route("**/insights?*", (r) => {
+        calls++;
+        const repo = new URL(r.request().url()).searchParams.get("repo");
+        return r.fulfill({
+          json: {
+            response: {
+              n: repo === "org/r5" ? 2 : 3,
+              h: repo === "org/r2" ? 25 : 24,
+            },
+            review: { n: 4, h: repo === "org/r3" ? 73 : 72 },
+            merge: { n: 4, h: repo === "org/r4" ? 169 : 168 },
+          },
+        });
+      });
+      await p.goto(host);
+      await p
+        .getByText(
+          /5 of 6 repositories checked.*1 matched.*3 over limit.*1 insufficient/,
+        )
+        .waitFor();
+      assert.deepEqual(await p.locator(".title").allTextContents(), [
+        "Issue 0",
+      ]);
+      await p.click("#nextRepos");
+      await p.getByText(/6 of 6 repositories checked/).waitFor();
+      assert.equal(await p.locator("article").count(), 3);
+      assert.equal(calls, 6);
+      await p.click("#forYou");
+      await p.getByText(/5 of 6 repositories checked/).waitFor();
+      assert.equal(await p.locator("article").count(), 1);
+      assert.equal(await p.evaluate(() => document.body.scrollWidth), width);
+      await p.close();
+    });
   await t.test(
     "simulated account detection, profile sync and sign out",
     async () => {

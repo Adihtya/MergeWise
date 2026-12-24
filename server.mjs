@@ -148,11 +148,17 @@ async function search(p, s) {
     partial: results.some((r) => r.incomplete_results),
   };
 }
-async function insights(repo, s) {
+async function insights(repo, s, selected) {
+  const keys = selected?.split(",");
+  const want = (k) => !keys || keys.includes(k);
   const get = (x) => github("repos/" + repo + "/" + x, s, 1800000);
   const [issues, prs] = await Promise.all([
-    get("issues?state=closed&sort=updated&per_page=100"),
-    get("pulls?state=closed&sort=updated&per_page=50"),
+    want("response")
+      ? get("issues?state=closed&sort=updated&per_page=100")
+      : [],
+    want("review") || want("merge")
+      ? get("pulls?state=closed&sort=updated&per_page=50")
+      : [],
   ]);
   const closed = issues.filter((i) => !i.pull_request),
     merged = prs.filter((i) => i.merged_at);
@@ -186,7 +192,7 @@ async function insights(repo, s) {
     }),
   );
   const first = await Promise.all(
-    sample.map(async (p) => {
+    (want("review") ? sample : []).map(async (p) => {
       const reviews = await get("pulls/" + p.number + "/reviews?per_page=100");
       const r = reviews.find(
         (c) => team(c) && c.user.id !== p.user.id && c.submitted_at,
@@ -406,7 +412,7 @@ http
         /^[\w-]+\/[\w.-]+$/.test(p.get("repo")) &&
         !p.get("repo").includes("..")
       )
-        return send(await insights(p.get("repo"), s));
+        return send(await insights(p.get("repo"), s, p.get("metrics")));
       res.statusCode = 404;
       send({ error: "Not found" });
     } catch (e) {

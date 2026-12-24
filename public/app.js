@@ -121,7 +121,7 @@ function cacheProfile() {
 function searchState() {
   return JSON.stringify([
     profile.tech,
-    ...[...checks, "type", "age", "sort", "q"].map((k) => profile.prefs?.[k]),
+    ...[...checks, ...choices, ...metrics, "q"].map((k) => profile.prefs?.[k]),
   ]);
 }
 function persist(alreadySaved = false) {
@@ -215,6 +215,7 @@ function params() {
   const p = new URLSearchParams();
   for (const f of checks) if (el(f).checked) p.set(f, "1");
   for (const f of ["age", "type", "sort"]) p.set(f, el(f).value);
+  for (const key of metrics) if (el(key).value) p.set(key, el(key).value);
   for (const t of profile.tech) p.append("tech", t);
   p.set("q", el("query").value.trim());
   return p;
@@ -358,9 +359,109 @@ el("retryChecks").onclick = () => {
   render();
 };
 
+const metricNames = {
+  response: "First team reply",
+  review: "First PR review",
+  merge: "PR merge",
+};
+const metrics = Object.keys(metricNames);
+el("speedFields").innerHTML = metrics
+  .map(
+    (k) => `<label for="${k}">${metricNames[k]}</label><select id="${k}">
+<option value="">Any time</option><option value="6">Within 6 hours</option><option value="24">Within 1 day</option><option value="72">Within 3 days</option><option value="168">Within 7 days</option><option value="720">Within 30 days</option></select>`,
+  )
+  .join("");
+let speedLimit = 5;
+const histories = new Map();
+function speedFilter(data) {
+  const prefs = current === "forYou" ? profile.developer : profile.prefs;
+  const keys = metrics.filter((k) => Number(prefs?.[k]) > 0);
+  el("speedSummary").hidden = true;
+  if (current === "saved" || !keys.length || !data.length) return null;
+  const repos = [...new Set(data.map((i) => i.repo))];
+  const matches = new Map();
+  let unknown = 0,
+    failed = 0,
+    slow = 0,
+    waiting = 0,
+    error = "";
+  const batch = repos.slice(0, speedLimit);
+  const prefix = keys.join(",") + ":";
+  for (const repo of batch) {
+    const id = prefix + repo;
+    let row = histories.get(id);
+    if (!row || row.until < Date.now()) {
+      if (!waiting) {
+        row = { pending: true, until: Infinity };
+        histories.set(id, row);
+        const finish = (values) => {
+          histories.set(id, {
+            ...values,
+            until: Date.now() + (values.error ? 30000 : 1800000),
+          });
+          if (current !== "saved" && items.some((i) => i.repo === repo))
+            render();
+        };
+        api(
+          "insights?" + new URLSearchParams({ repo, metrics: keys.join(",") }),
+        ).then(
+          (stats) => finish({ stats }),
+          (e) => finish({ error: e.message }),
+        );
+      }
+      waiting++;
+      continue;
+    }
+    if (row.pending) {
+      waiting++;
+      continue;
+    }
+    if (row.error) {
+      failed++;
+      error = row.error;
+      continue;
+    }
+    const stats = row.stats;
+    if (keys.some((k) => !(stats[k]?.n >= 3 && Number.isFinite(stats[k].h))))
+      unknown++;
+    else if (keys.some((k) => stats[k].h > Number(prefs[k]))) slow++;
+    else
+      matches.set(
+        repo,
+        keys
+          .map(
+            (k) => metricNames[k] + " " + Number(stats[k].h.toFixed(1)) + "h",
+          )
+          .join(" · "),
+      );
+  }
+  el("speedSummary").hidden = false;
+  const parts = [
+    batch.length - waiting + " of " + repos.length + " repositories checked",
+    matches.size + " matched",
+  ];
+  if (slow) parts.push(slow + " over limit");
+  if (unknown) parts.push(unknown + " insufficient data");
+  if (failed) parts.push(failed + " unavailable. " + error);
+  if (waiting) parts.push("Checking…");
+  el("speedStats").textContent = parts.join(" · ");
+  el("nextRepos").hidden = !!waiting || batch.length === repos.length;
+  el("retryRepos").hidden = !!waiting || !failed;
+  return { matches, waiting };
+}
+el("nextRepos").onclick = () => {
+  speedLimit += 5;
+  render();
+};
+el("retryRepos").onclick = () => {
+  for (const [id, row] of histories) if (row.error) histories.delete(id);
+  render();
+};
+
 function render() {
   el("count").textContent = profile.saved.length;
   const data = current === "saved" ? profile.saved : items;
+  const speed = speedFilter(data);
   const low = lowCompetition();
   checkLinks(low ? data.filter((i) => i.assigned === 0) : data);
   const empty = low && data.length ? competitionSummary(data) : null;
@@ -368,6 +469,7 @@ function render() {
     data
       .map((i, k) => {
         if (low && competition(i) !== "clear") return "";
+        if (speed && !speed.matches.has(i.repo)) return "";
         const marked = profile.saved.some((j) => j.url === i.url);
         const personal = current === "forYou";
         const tags = [
@@ -378,11 +480,11 @@ function render() {
             ? `<div class="reason">${icon("sparkles")} Matches ${esc(i.matches.join(" · "))}</div>`
             : "";
         return `<article data-index="${k}"><div class="repo row"><img alt="" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} &nbsp; #${i.number}</span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}">${icon("bookmark")}</button></div>
- <button class="title" data-action="preview">${esc(i.title)}</button>${reason}<div class="tags">${me.user ? `<span class="pullBadge" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i))}</span>` : ""}${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
+ <button class="title" data-action="preview">${esc(i.title)}</button>${reason}${speed ? `<div class="reason">Medians · ${speed.matches.get(i.repo)}</div>` : ""}<div class="tags">${me.user ? `<span class="pullBadge" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i))}</span>` : ""}${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
  <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener">GitHub ${icon("arrow-up-right")}</a></div></article>`;
       })
       .join("") ||
-    `<div class="message">${empty || (current === "saved" ? "Bookmark an issue to see it here." : current === "forYou" ? "No open issues match your profile. Try a wider date range or fewer preferences." : "No matches. Try fewer filters or a broader keyword.")}</div>`;
+    `<div class="message">${speed ? (speed.waiting ? "Checking historical medians…" : "No issues meet all filters in the checked repositories.") : empty || (current === "saved" ? "Bookmark an issue to see it here." : current === "forYou" ? "No open issues match your profile. Try a wider date range or fewer preferences." : "No matches. Try fewer filters or a broader keyword.")}</div>`;
   icons();
 }
 let limitTimer;
@@ -413,7 +515,11 @@ function showSearchLimit(until, next, partial) {
 }
 async function load(next = false, alreadySaved = false) {
   const n = ++request;
-  if (!next) el("competition").hidden = true;
+  if (!next) {
+    el("competition").hidden = true;
+    el("speedSummary").hidden = true;
+    speedLimit = 5;
+  }
   clearInterval(limitTimer);
   el("searchLimit").hidden = true;
 
@@ -509,6 +615,9 @@ function showCriteria(d) {
           : d.free
             ? ["Unassigned only"]
             : []),
+        ...metrics
+          .filter((k) => d[k])
+          .map((k) => metricNames[k] + " ≤ " + d[k] + "h"),
         ...choices.map(
           (key) =>
             [...el(key).options].find((o) => o.value === d[key])?.textContent,
@@ -550,7 +659,7 @@ el("search").onsubmit = (e) => {
   e.preventDefault();
   load();
 };
-for (const id of ["age", "type", "sort", ...checks])
+for (const id of [...choices, ...checks, ...metrics])
   el(id).onchange = () => load();
 el("reset").onclick = () => {
   profile.tech = [];
@@ -681,7 +790,8 @@ el("detect").onclick = detect;
 function applyProfile(defaults, alreadySaved = false) {
   profile.tech = [...defaults.tech];
   for (const key of checks) el(key).checked = defaults[key];
-  for (const key of choices) el(key).value = defaults[key];
+  for (const key of [...choices, ...metrics])
+    el(key).value = defaults[key] ?? "";
   chips();
   if (current === "forYou") {
     profile.prefs = Object.fromEntries(params());
@@ -696,7 +806,9 @@ async function editProfile() {
   const initial = profile.developer || {
     tech: profile.tech,
     ...Object.fromEntries(checks.map((k) => [k, el(k).checked])),
-    ...Object.fromEntries(choices.map((k) => [k, el(k).value])),
+    ...Object.fromEntries(
+      [...choices, ...metrics].map((k) => [k, el(k).value]),
+    ),
   };
   let skills = [...initial.tech];
   popup(`<section id="editor">
@@ -715,13 +827,16 @@ async function editProfile() {
       <div class="lowHelp">Low competition requires unassigned issues with no open linked PRs, recent claims or requests to contribute.</div>
       <div class="profileFields">${choices.map((k, i) => `<div><label for="edit-${k}">${["Issue type", "Date posted", "Sort by"][i]}</label><select id="edit-${k}">${el(k).innerHTML}</select></div>`).join("")}</div>
     </div>
+    <div class="group"><strong>Maintainer responsiveness</strong><div class="lowHelp">Median times with at least 3 observations each.</div>
+    <div class="profileFields">${metrics.map((k) => `<div><label for="edit-${k}">${metricNames[k]}</label><select id="edit-${k}">${el(k).innerHTML}</select></div>`).join("")}</div></div>
     <p class="hint">Saving updates Discover. Select <strong>Use profile</strong> in Filters to restore your preferences anytime.</p>
     <div role="alert" id="saveError"></div>
     <div class="row group actions"><button class="link" id="out">Sign out</button><button class="right" id="cancelEdit">Cancel</button><button class="primary" id="saveEdit">Save profile</button></div>
   </section>`);
   const editor = el("editor");
   for (const k of checks) el("edit-" + k).checked = initial[k];
-  for (const k of choices) el("edit-" + k).value = initial[k];
+  for (const k of [...choices, ...metrics])
+    el("edit-" + k).value = initial[k] ?? "";
   let detected;
   const has = (name) =>
     skills.some((s) => s.toLowerCase() === name.toLowerCase());
@@ -797,6 +912,8 @@ async function editProfile() {
     const prefs = { q: el("query").value.trim() };
     for (const k of checks) if (defaults[k]) prefs[k] = "1";
     for (const k of choices) prefs[k] = defaults[k];
+    for (const k of metrics)
+      if (el("edit-" + k).value) prefs[k] = defaults[k] = el("edit-" + k).value;
     editor.inert = true;
     el("close").disabled = true;
     dialog.oncancel = (e) => e.preventDefault();
@@ -889,7 +1006,7 @@ async function init() {
   const p = profile.prefs;
   if (p) {
     for (const f of checks) el(f).checked = !!p[f];
-    for (const f of ["age", "type", "sort"]) el(f).value = p[f];
+    for (const f of [...choices, ...metrics]) el(f).value = p[f] ?? "";
     el("query").value = p.q;
   }
   el("count").textContent = profile.saved.length;

@@ -118,6 +118,13 @@
               <option value="30">Last 30 days</option>
             </select>
           </div>
+          <div class="group">
+            <strong>Maintainer responsiveness</strong>
+            <div class="lowHelp">
+              Historical medians with at least 3 observations each.
+            </div>
+            <div id="speedFields"></div>
+          </div>
         </aside>
         <section id="feedProfile" hidden>
           <h2><i data-lucide="sliders-horizontal"></i>Your preferences</h2>
@@ -143,6 +150,14 @@
             <strong>Low competition</strong>
             <span id="competitionStats" role="status"></span>
             <button id="retryChecks" class="link" hidden>Retry checks</button>
+          </div>
+          <div id="speedSummary" hidden>
+            <strong>Maintainer responsiveness</strong>
+            <div id="speedStats" role="status"></div>
+            <button class="link" id="nextRepos">
+              Check next 5 repositories
+            </button>
+            <button class="link" id="retryRepos">Retry unavailable</button>
           </div>
           <div id="list" aria-live="polite"></div>
           <button id="more" hidden>Load more</button>

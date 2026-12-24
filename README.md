@@ -64,6 +64,12 @@ Sign in and select **Low competition** in Discover, or save it in your developer
 
 The summary counts the issues loaded so far. Pending and unavailable checks stay hidden from results. Select **Retry checks** to recheck unavailable issues or **Load more** to search another page. A match can still have contributors working privately or without posting a comment.
 
+## Maintainer responsiveness
+
+Choose a maximum median time for first team reply, first PR review or PR merge in Discover. Save limits in your profile to apply them to For You. Each selected metric must meet its limit with at least three observations. The summary separates insufficient samples, unavailable data and medians above your limit. Saved bookmarks remain visible.
+
+MergeWise starts with five distinct repositories from the loaded issues. Select **Check next 5 repositories** to expand coverage. The filters use the same samples as Repository Insights, and combined checks may take several seconds per repository. Historical medians do not guarantee a response.
+
 ## GitHub rate limits
 
 MergeWise queues GitHub REST requests per account. Guests share a queue. When a primary quota runs out, the affected resource waits for GitHub’s reset time. Secondary limits pause requests for the whole account. MergeWise respects Retry-After and otherwise starts with a one-minute wait, doubling it on repeated secondary limits up to 15 minutes.
