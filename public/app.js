@@ -1,3 +1,5 @@
+const checks = ["first", "free", "low"];
+const choices = ["type", "age", "sort"];
 const $ = (s) => document.querySelector(s),
   el = (id) => $("#" + id),
   icon = (name) => `<i data-lucide="${name}"></i>`,
@@ -119,9 +121,7 @@ function cacheProfile() {
 function searchState() {
   return JSON.stringify([
     profile.tech,
-    ...["first", "free", "type", "age", "sort", "q"].map(
-      (k) => profile.prefs?.[k],
-    ),
+    ...[...checks, "type", "age", "sort", "q"].map((k) => profile.prefs?.[k]),
   ]);
 }
 function persist(alreadySaved = false) {
@@ -213,7 +213,7 @@ el("add").onsubmit = (e) => {
 };
 function params() {
   const p = new URLSearchParams();
-  for (const f of ["first", "free"]) if (el(f).checked) p.set(f, "1");
+  for (const f of checks) if (el(f).checked) p.set(f, "1");
   for (const f of ["age", "type", "sort"]) p.set(f, el(f).value);
   for (const t of profile.tech) p.append("tech", t);
   p.set("q", el("query").value.trim());
@@ -293,6 +293,8 @@ function checkLinks(data) {
           until: Date.now() + (result ? 120000 : 30000),
         });
       });
+      if (lowCompetition() && items.some((i) => batch.includes(issueRef(i))))
+        render();
       for (const node of document.querySelectorAll("[data-pull-ref]")) {
         const ref = node.dataset.pullRef;
         if (batch.includes(ref))
@@ -309,13 +311,63 @@ function checkLinks(data) {
   }
 }
 
+function lowCompetition() {
+  return (
+    !!me.user &&
+    (current === "discover"
+      ? el("low").checked
+      : current === "forYou" && profile.developer?.low)
+  );
+}
+function competition(issue) {
+  const check = linkChecks.get(issueRef(issue));
+  if (issue.assigned > 0) return "busy";
+  if (check?.pending) return "pending";
+  const links = check?.result;
+  if (links?.count > 0 || links?.claims?.length) return "busy";
+  if (
+    issue.assigned === 0 &&
+    links?.count === 0 &&
+    Array.isArray(links.claims) &&
+    links.claims.length === 0
+  )
+    return "clear";
+  return "unknown";
+}
+function competitionSummary(data) {
+  const counts = { busy: 0, clear: 0, unknown: 0, pending: 0 };
+  for (const issue of data) counts[competition(issue)]++;
+  const parts = [
+    counts.clear + " of " + data.length + " shown",
+    counts.busy + " with competition signals",
+  ];
+  if (counts.pending) parts.push(counts.pending + " pending");
+  if (counts.unknown) parts.push(counts.unknown + " unchecked");
+  el("competitionStats").textContent = parts.join(" · ");
+  el("competition").hidden = false;
+  el("retryChecks").hidden = !counts.unknown || !!counts.pending;
+  return counts.pending
+    ? "Checking pull requests and recent comments…"
+    : counts.unknown
+      ? "No verified matches yet. Some issues could not be checked."
+      : "No low-competition issues on the pages loaded so far.";
+}
+el("retryChecks").onclick = () => {
+  for (const issue of items)
+    if (competition(issue) === "unknown") linkChecks.delete(issueRef(issue));
+  render();
+};
+
 function render() {
   el("count").textContent = profile.saved.length;
   const data = current === "saved" ? profile.saved : items;
-  checkLinks(data);
+  const low = lowCompetition();
+  checkLinks(low ? data.filter((i) => i.assigned === 0) : data);
+  const empty = low && data.length ? competitionSummary(data) : null;
   el("list").innerHTML =
     data
       .map((i, k) => {
+        if (low && competition(i) !== "clear") return "";
         const marked = profile.saved.some((j) => j.url === i.url);
         const personal = current === "forYou";
         const tags = [
@@ -330,7 +382,7 @@ function render() {
  <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener">GitHub ${icon("arrow-up-right")}</a></div></article>`;
       })
       .join("") ||
-    `<div class="message">${current === "saved" ? "Bookmark an issue to see it here." : current === "forYou" ? "No open issues match your profile. Try a wider date range or fewer preferences." : "No matches. Try fewer filters or a broader keyword."}</div>`;
+    `<div class="message">${empty || (current === "saved" ? "Bookmark an issue to see it here." : current === "forYou" ? "No open issues match your profile. Try a wider date range or fewer preferences." : "No matches. Try fewer filters or a broader keyword.")}</div>`;
   icons();
 }
 let limitTimer;
@@ -361,6 +413,7 @@ function showSearchLimit(until, next, partial) {
 }
 async function load(next = false, alreadySaved = false) {
   const n = ++request;
+  if (!next) el("competition").hidden = true;
   clearInterval(limitTimer);
   el("searchLimit").hidden = true;
 
@@ -392,6 +445,9 @@ async function load(next = false, alreadySaved = false) {
     el("more").disabled = true;
     el("more").textContent = "Loading…";
   }
+  // Preserve the separate Discover setting when low competition is switched off.
+  if (lowCompetition()) p.set("free", "1");
+  p.delete("low");
   p.set("page", next ? page + 1 : 1);
   try {
     const r = await api("search?" + p);
@@ -448,7 +504,11 @@ function showCriteria(d) {
   const filters = d
     ? [
         ...(d.first ? ["Good first issue"] : []),
-        ...(d.free ? ["Unassigned only"] : []),
+        ...(d.low
+          ? ["Low competition (unassigned)"]
+          : d.free
+            ? ["Unassigned only"]
+            : []),
         ...choices.map(
           (key) =>
             [...el(key).options].find((o) => o.value === d[key])?.textContent,
@@ -490,12 +550,12 @@ el("search").onsubmit = (e) => {
   e.preventDefault();
   load();
 };
-for (const id of ["age", "type", "sort", "first", "free"])
+for (const id of ["age", "type", "sort", ...checks])
   el(id).onchange = () => load();
 el("reset").onclick = () => {
   profile.tech = [];
   for (const s of document.querySelectorAll("select")) s.selectedIndex = 0;
-  el("first").checked = el("free").checked = false;
+  for (const key of checks) el(key).checked = false;
   el("query").value = "";
   chips();
   load();
@@ -618,8 +678,6 @@ async function detect() {
   }
 }
 el("detect").onclick = detect;
-const checks = ["first", "free"];
-const choices = ["type", "age", "sort"];
 function applyProfile(defaults, alreadySaved = false) {
   profile.tech = [...defaults.tech];
   for (const key of checks) el(key).checked = defaults[key];
@@ -654,6 +712,7 @@ async function editProfile() {
     </div>
     <div class="group"><strong>Contribution preferences</strong>
       <div class="profileChecks">${checks.map((k) => `<label><input type="checkbox" id="edit-${k}">${esc(el(k).parentElement.textContent.trim())}</label>`).join("")}</div>
+      <div class="lowHelp">Low competition requires unassigned issues with no open linked PRs, recent claims or requests to contribute.</div>
       <div class="profileFields">${choices.map((k, i) => `<div><label for="edit-${k}">${["Issue type", "Date posted", "Sort by"][i]}</label><select id="edit-${k}">${el(k).innerHTML}</select></div>`).join("")}</div>
     </div>
     <p class="hint">Saving updates Discover. Select <strong>Use profile</strong> in Filters to restore your preferences anytime.</p>
@@ -809,6 +868,7 @@ async function init() {
     history.replaceState(null, "", "/");
   }
   el("forYou").hidden = !me.user;
+  el("lowOption").hidden = !me.user;
   el("detect").hidden = !me.user;
   profile =
     me.profile ||
@@ -828,7 +888,7 @@ async function init() {
   }
   const p = profile.prefs;
   if (p) {
-    for (const f of ["first", "free"]) el(f).checked = !!p[f];
+    for (const f of checks) el(f).checked = !!p[f];
     for (const f of ["age", "type", "sort"]) el(f).value = p[f];
     el("query").value = p.q;
   }

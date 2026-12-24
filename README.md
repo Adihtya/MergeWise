@@ -58,6 +58,12 @@ Signed-in users can see two signals in Discover, For You and Saved. **Possible c
 
 MergeWise checks the latest 20 comments for each issue, considering only the past 30 days. It looks for English phrases and commands such as `/claim`, skips bot accounts and minimized comments, and clears an earlier signal when the same person explicitly withdraws. Checks share the linked PR request and cache. These signals can miss work or misinterpret intent. Verify availability with the project before starting.
 
+## Low competition
+
+Sign in and select **Low competition** in Discover, or save it in your developer profile for For You. The filter requires an unassigned issue, zero open linked PRs and no recent claim or interest signals. It works independently of the **Unassigned only** checkbox and leaves Saved unchanged.
+
+The summary counts the issues loaded so far. Pending and unavailable checks stay hidden from results. Select **Retry checks** to recheck unavailable issues or **Load more** to search another page. A match can still have contributors working privately or without posting a comment.
+
 ## GitHub rate limits
 
 MergeWise queues GitHub REST requests per account. Guests share a queue. When a primary quota runs out, the affected resource waits for GitHub’s reset time. Secondary limits pause requests for the whole account. MergeWise respects Retry-After and otherwise starts with a one-minute wait, doubling it on repeated secondary limits up to 15 minutes.

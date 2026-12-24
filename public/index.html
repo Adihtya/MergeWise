@@ -88,6 +88,19 @@
             ><label
               ><input type="checkbox" id="free" checked />Unassigned only</label
             >
+            <div id="lowOption" hidden>
+              <label
+                ><input
+                  type="checkbox"
+                  id="low"
+                  aria-describedby="lowHint"
+                />Low competition</label
+              >
+              <div id="lowHint">
+                Only unassigned issues without open linked PRs or recent signs
+                of contributor interest.
+              </div>
+            </div>
           </div>
           <div class="group">
             <label for="type">Issue type</label
@@ -125,6 +138,11 @@
           <div id="searchLimit" class="message row" hidden>
             <span id="limitText" role="status" aria-live="off"></span>
             <button id="retrySearch" class="link right">Retry</button>
+          </div>
+          <div id="competition" hidden>
+            <strong>Low competition</strong>
+            <span id="competitionStats" role="status"></span>
+            <button id="retryChecks" class="link" hidden>Retry checks</button>
           </div>
           <div id="list" aria-live="polite"></div>
           <button id="more" hidden>Load more</button>

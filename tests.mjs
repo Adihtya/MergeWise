@@ -174,6 +174,7 @@ test("MergeWise browser checks", async (t) => {
       await p.getByText(/Remove a skill before/).waitFor();
       await p.check("#edit-first");
       await p.check("#edit-free");
+      await p.check("#edit-low");
       await p.selectOption("#edit-type", "Bug");
       await p.selectOption("#edit-age", "7");
       await p.selectOption("#edit-sort", "Updated");
@@ -196,6 +197,7 @@ test("MergeWise browser checks", async (t) => {
         tech: ["React", "FastAPI", "Rust", "Python", "Django"],
         first: true,
         free: true,
+        low: true,
         type: "Bug",
         age: "7",
         sort: "Updated",
@@ -464,6 +466,112 @@ test("MergeWise browser checks", async (t) => {
       await p.close();
     },
   );
+  for (const width of [390, 1280])
+    await t.test("Low competition " + width, async () => {
+      const p = await b.newPage({ viewport: { width, height: 820 } });
+      p.setDefaultTimeout(5000);
+      const issue = (number) => ({
+        number,
+        repo: "org/demo",
+        assigned: number === 1 ? 1 : 0,
+        title: "Candidate " + number,
+        url: "https://github.com/org/demo/issues/" + number,
+        labels: [],
+        matches: [],
+        comments: 2,
+        date: new Date().toISOString(),
+      });
+      const data = {
+        tech: [],
+        prefs: { type: "All types", age: "0", sort: "Newest", q: "", low: "1" },
+        saved: [issue(1)],
+        developer: {
+          tech: [],
+          first: false,
+          free: false,
+          low: true,
+          type: "All types",
+          age: "0",
+          sort: "Newest",
+        },
+      };
+      let query,
+        retry = false,
+        release;
+      const gate = new Promise((resolve) => {
+        release = resolve;
+      });
+      await p.route("**/me", (r) =>
+        r.fulfill({ json: { user: { login: "demo", id: 66 }, profile: data } }),
+      );
+      await p.route("**/profile", (r) => {
+        const c = r.request().postDataJSON();
+        if (c.action === "search") data.prefs = c.prefs;
+        return r.fulfill({ json: {} });
+      });
+      await p.route("https://avatars.githubusercontent.com/**", (r) =>
+        r.abort(),
+      );
+      await p.route("**/search?*", (r) => {
+        query = new URL(r.request().url()).searchParams;
+        const more = query.get("page") === "1";
+        return r.fulfill({
+          json: {
+            items: (more ? [1, 2, 3, 4, 5, 6, 7] : [8]).map(issue),
+            more,
+          },
+        });
+      });
+      await p.route("**/linked", async (r) => {
+        await gate;
+        const clear = { count: 0, pulls: [], claims: [] };
+        await r.fulfill({
+          json: r
+            .request()
+            .postDataJSON()
+            .map((ref) => {
+              if (ref.endsWith("#2")) return { ...clear, count: 1 };
+              if (ref.endsWith("#3") || ref.endsWith("#4"))
+                return { ...clear, claims: [{ active: ref.endsWith("#3") }] };
+              if (ref.endsWith("#5") && !retry) return null;
+              if (ref.endsWith("#6")) return { count: 0, pulls: [] };
+              return clear;
+            }),
+        });
+      });
+      await p.goto(host);
+      await p.getByText(/6 pending/).waitFor();
+      assert.equal(await p.locator("article").count(), 0);
+      assert.equal(query.get("free"), "1");
+      release();
+      await p
+        .getByText(/1 of 7 shown.*4 with competition signals.*2 unchecked/)
+        .waitFor();
+      assert.deepEqual(await p.locator(".title").allTextContents(), [
+        "Candidate 7",
+      ]);
+      await p.click(".title");
+      assert.equal(await p.innerText("#issueTitle"), "Candidate 7");
+      await p.click("#close");
+      retry = true;
+      await p.click("#retryChecks");
+      await p.getByText(/2 of 7 shown/).waitFor();
+      await p.click("#more");
+      await p.getByText(/3 of 8 shown/).waitFor();
+      assert.equal(await p.evaluate(() => document.body.scrollWidth), width);
+      await p.click("#saved");
+      await p.getByText("Candidate 1").waitFor();
+      assert.ok(await p.isHidden("#competition"));
+      await p.click("#discover");
+      if (width === 390) await p.click("#filters");
+      await p.uncheck("#low");
+      await p.getByText("Candidate 3").waitFor();
+      assert.equal(query.has("free"), false);
+      await p.click("#forYou");
+      await p.getByText(/2 of 7 shown/).waitFor();
+      assert.equal(query.get("free"), "1");
+      await p.close();
+    });
   await t.test(
     "simulated account detection, profile sync and sign out",
     async () => {
