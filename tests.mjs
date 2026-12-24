@@ -3,7 +3,7 @@ import { detectClaims } from "./claims.mjs";
 import { linkedPRs, validIssue } from "./linked.mjs";
 import { githubClient, RateLimit } from "./github.mjs";
 import { detect, frameworks } from "./detect.mjs";
-import { skillMatches, contributionPreferences, availabilityStatus, repositoryInsights, personalizedSummary, shouldShowExplanation } from "./explanations.mjs";
+import { skillMatches, contributionPreferences, availabilityStatus, repositoryInsights, personalizedSummary, shouldShowExplanation, quickWins } from "./explanations.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -1565,4 +1565,113 @@ test("explanations: shouldShowExplanation returns false without skill matches", 
   const developer = { tech: ["Python"], prefs: {} };
 
   assert.ok(!shouldShowExplanation(issue, developer));
+});
+
+test("quickWins: selection selects beginner-friendly issues", () => {
+  // Mock issues
+  const issues = [
+    {
+      url: "https://github.com/org/project1/issues/1",
+      repo: "org/project1",
+      number: 1,
+      title: "Fix bug in dashboard",
+      body: "The dashboard crashes when loading",
+      labels: ["good first issue"],
+      assigned: 0,
+      date: new Date(Date.now() - 2 * 86400000).toISOString(),
+      assigned: 0,
+    },
+    {
+      url: "https://github.com/org/project2/issues/1",
+      repo: "org/project2",
+      number: 1,
+      title: "Fix login bug",
+      body: "Login page shows error",
+      labels: ["bug"],
+      assigned: 1, // assigned - should be filtered out
+      date: new Date(Date.now() - 2 * 86400000).toISOString(),
+    },
+    {
+      url: "https://github.com/org/project3/issues/1",
+      repo: "org/project3",
+      number: 1,
+      title: "Update README",
+      body: "README needs updating",
+      labels: ["good first issue"],
+      assigned: 0,
+      date: new Date(Date.now() - 5 * 86400000).toISOString(),
+    },
+    {
+      url: "https://github.com/org/project4/issues/1",
+      repo: "org/project4",
+      number: 1,
+      title: "Refactor config",
+      body: "Move config to external file",
+      labels: ["enhancement"],
+      assigned: 0,
+      date: new Date(Date.now() - 1 * 86400000).toISOString(),
+    },
+  ];
+
+  const developer = { tech: ["JavaScript"], prefs: {} };
+
+  // Mock caches (no linked PRs, no claims)
+  const linkedCache = {
+    "https://github.com/org/project1/issues/1": { count: 0, pulls: [], claims: [] },
+    "https://github.com/org/project2/issues/1": { count: 0, pulls: [], claims: [] },
+    "https://github.com/org/project3/issues/1": { count: 0, pulls: [], claims: [] },
+    "https://github.com/org/project4/issues/1": { count: 0, pulls: [], claims: [] },
+  };
+
+  const claimsCache = {
+    "https://github.com/org/project1/issues/1": [],
+    "https://github.com/org/project2/issues/1": [],
+    "https://github.com/org/project3/issues/1": [],
+    "https://github.com/org/project4/issues/1": [],
+  };
+
+  const result = quickWins(issues, developer, linkedCache, claimsCache);
+
+  // Should select issue1 (good first issue, unassigned, no PRs, no claims) and issue3
+  // Issue2 is assigned, issue4 is enhancement not good first issue
+  assert.ok(result !== null);
+  assert.ok(result.length >= 1, "Should find at least 1 Quick Wins issue");
+
+  // Check that selected issues have good first issue label
+  result.forEach(selected => {
+    assert.ok(selected.issue.labels.includes("good first issue"),
+      "Selected issue should have good first issue label");
+    assert.ok(selected.issue.assigned === 0,
+      "Selected issue should be unassigned");
+  });
+});
+
+test("quickWins: returns null when no issues match", () => {
+  const issues = [
+    {
+      url: "https://github.com/org/project/issues/1",
+      repo: "org/project",
+      number: 1,
+      title: "Some issue",
+      body: "No beginner signals",
+      labels: ["enhancement"],
+      assigned: 0,
+      date: new Date().toISOString(),
+    }
+  ];
+
+  const developer = { tech: ["JavaScript"], prefs: {} };
+
+  const linkedCache = {
+    "https://github.com/org/project/issues/1": { count: 0, pulls: [], claims: [] },
+  };
+
+  const claimsCache = {
+    "https://github.com/org/project/issues/1": [],
+  };
+
+  const result = quickWins(issues, developer, linkedCache, claimsCache);
+
+  // Should return null since no good first issue label
+  assert.ok(result === null, "Should return null when no issues have good first issue label");
 });

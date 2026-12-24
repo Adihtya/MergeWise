@@ -284,3 +284,45 @@ export function shouldShowExplanation(issue, developer) {
   if (contrib && contrib.matched.length > 0) return true;
   return false;
 }
+
+// Quick Wins selection based on beginner-friendly signals
+// Returns structured data for rendering or null if no issues match
+export function quickWins(issues, developer, linkedCache, claimsCache) {
+  // Filter issues based on beginner-friendly signals
+  const candidates = [];
+
+  for (const issue of issues) {
+    // Must have good first issue label
+    if (!issue.labels?.includes("good first issue")) continue;
+
+    // Must be unassigned
+    if (issue.assigned !== 0) continue;
+
+    // Check for open linked pull requests
+    const linked = linkedCache?.[issue.url];
+    if (!linked) continue; // Skip if we can't check linked PRs
+
+    if (linked.count > 0) continue; // Has open linked PRs
+
+    // Check for comment-based claims
+    const claims = claimsCache?.[issue.url];
+    if (claims && claims.length > 0) continue; // Has recent claims
+
+    // Issue meets basic beginner criteria
+    candidates.push({
+      issue,
+      // Add any matching skills for explanation
+      skillMatches: developer ? skillMatches(issue, developer) : null,
+    });
+  }
+
+  // Sort: issues with more skill matches first, then by most recent
+  candidates.sort((a, b) => {
+    if (!a.skillMatches && !b.skillMatches) return 0;
+    if (!a.skillMatches) return 1;
+    if (!b.skillMatches) return -1;
+    return b.skillMatches.count - a.skillMatches.count;
+  });
+
+  return candidates.length > 0 ? candidates : null;
+}

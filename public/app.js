@@ -673,6 +673,15 @@ el("reset").onclick = () => {
   chips();
   load();
 };
+el("quickWinsBtn").onclick = () => {
+  el("first").checked = true;
+  el("free").checked = true;
+  if (me.user && el("low")) {
+    el("low").checked = true;
+  }
+  load();
+  notify("Applied Quick Wins filters: Good first issue, Unassigned, Low competition");
+};
 el("more").onclick = () => load(true);
 el("list").onclick = async (e) => {
   const action = e.target.closest("button")?.dataset.action;

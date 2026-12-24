@@ -31,6 +31,9 @@
           ><button id="saved">
             <i data-lucide="bookmark"></i>Saved <small id="count">0</small>
           </button>
+          <button id="quickWins">
+            <i data-lucide="zap"></i>Quick Wins
+          </button>
         </nav>
         <button class="right" id="theme" aria-label="Toggle color theme">
           <i data-lucide="moon"></i></button
@@ -79,6 +82,15 @@
               ><button aria-label="Add"><i data-lucide="plus"></i></button>
             </form>
             <button id="detect" class="link" hidden>Detect from GitHub</button>
+          </div>
+          <div class="group">
+            <strong>Quick Wins</strong>
+            <button id="quickWinsBtn" class="primary" style="width: 100%; margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 6px;">
+              <i data-lucide="zap"></i> Find Quick Wins
+            </button>
+            <div class="lowHelp" style="margin-top: 6px;">
+              Instantly filter for unassigned good first issues with zero open pull requests or claims.
+            </div>
           </div>
           <div class="group">
             <strong>Preferences</strong

@@ -98,3 +98,31 @@ MergeWise provides detailed explanations for why an issue is recommended to you 
 
 Explanations are generated dynamically and use cached GitHub data whenever possible to respect API rate limits. Insights for new repositories are loaded lazily when you request an explanation.
 
+## Quick Wins
+
+Quick Wins identifies issues that appear approachable for beginners based on evidence already available in MergeWise. When you click **Quick Wins** in the Discover sidebar, MergeWise filters issues using the following beginner-friendly signals:
+
+- **Labeled "good first issue"**: The issue has the `good first issue` label.
+- **Unassigned**: The issue has no assignee (`assigned: 0`).
+- **No open linked pull requests**: No open PRs are linked to the issue (checked via GitHub GraphQL).
+- **No recent contributor claims**: No comments indicating a contributor is working on it or has expressed interest (checked in the latest 20 comments from the past 30 days).
+- **Skill matches** (optional): If you have a saved developer profile, issues matching your selected skills appear first.
+
+**Design decisions and limitations:**
+
+- The selection method is deterministic and based on confirmed signals only. Missing, pending, or failed GitHub checks are treated as unknown and do not count as favorable evidence.
+- Issues with existing assignees, open linked PRs, or recent claim signals are excluded from Quick Wins.
+- Repository historical metrics (first response times, external contributor merge rates) are **not** used to guarantee an issue will be easy or reviewed—these are shown separately in Repository Insights if requested.
+- If recommendation explanations are already implemented (as of Phase 2), each Quick Wins result includes a "Why this issue?" control that transparently shows matching skills and contribution preferences.
+
+**How to use:**
+
+1. Open **Discover** and click **Quick Wins** in the sidebar.
+2. MergeWise immediately filters and ranks issues that match the beginner-friendly criteria above.
+3. Each card includes a **[Why this issue?]** button that expands an explanation showing skill matches, preference signals, and availability status.
+4. Use **Low competition** and **Maintainer responsiveness** filters in the sidebar for additional narrowing.
+5. Save interesting issues with the bookmark button; your selections and profile are remembered across sessions.
+
+**Integration:** Quick Wins reuses existing filters (Good first issue, Unassigned only, Low competition), Linked PR and comment-based claim detection, recommendation explanations (when available), and repository insights data. It does not introduce new API calls for the initial view; repository insights are loaded lazily when users open an explanation.
+
+
