@@ -108,6 +108,100 @@ test("MergeWise browser checks", async (t) => {
       assert.deepEqual(errors, []);
       await p.close();
     });
+  for (const width of [390, 1280])
+    await t.test("Developer profile " + width, async () => {
+      const p = await b.newPage({ viewport: { width, height: 800 } });
+      p.setDefaultTimeout(4000);
+      let data = {
+        tech: ["Go"],
+        saved: [{ url: "https://github.com/example/test/issues/1" }],
+        prefs: { type: "All types", age: "0", sort: "Newest", q: "demo" },
+      };
+      let fail = false,
+        search;
+      await p.route("**/me", (r) =>
+        r.fulfill({
+          json: { user: { login: "example", id: 55 }, profile: data },
+        }),
+      );
+      await p.route("**/detect", (r) =>
+        r.fulfill({ json: ["React", "Go", "Rust", "Python", "Django"] }),
+      );
+      await p.route("**/profile", (r) => {
+        if (fail) return r.fulfill({ status: 502, json: { error: "Offline" } });
+        data = r.request().postDataJSON();
+        return r.fulfill({ json: {} });
+      });
+      await p.route("**/search?*", (r) => {
+        search = new URL(r.request().url()).searchParams;
+        return r.fulfill({ json: { items: [] } });
+      });
+      await p.goto(host);
+      await p.getByText(/No matches/).waitFor();
+      await p.click("#login");
+      await p.click("#skills button");
+      await p.click("#cancelEdit");
+      assert.deepEqual(data.tech, ["Go"]);
+      await p.click("#login");
+      const suggest = (name) =>
+        p
+          .locator("#suggestions")
+          .getByRole("button", { name, exact: true })
+          .click();
+      await suggest("Go");
+      await suggest("React");
+      const add = async (name) => {
+        await p.fill("#skill", name);
+        await p.press("#skill", "Enter");
+      };
+      await add("react");
+      await p.getByText("Already selected.").waitFor();
+      await add("FastAPI");
+      for (const name of ["Rust", "Python", "Django", "Go"])
+        await suggest(name);
+      await p.getByText(/Remove a skill before/).waitFor();
+      await p.check("#edit-first");
+      await p.check("#edit-free");
+      await p.selectOption("#edit-type", "Bug");
+      await p.selectOption("#edit-age", "7");
+      await p.selectOption("#edit-sort", "Updated");
+      assert.ok(
+        await p
+          .locator("dialog")
+          .evaluate((d) => d.scrollWidth <= d.clientWidth),
+      );
+      fail = true;
+      await p.click("#saveEdit");
+      await p.getByText(/Could not save profile/).waitFor();
+      assert.deepEqual(data.tech, ["Go"]);
+      fail = false;
+      await Promise.all([
+        p.waitForRequest("**/search?*"),
+        p.click("#saveEdit"),
+      ]);
+      await p.getByText(/No matches/).waitFor();
+      assert.deepEqual(data.developer, {
+        tech: ["React", "FastAPI", "Rust", "Python", "Django"],
+        first: true,
+        free: true,
+        type: "Bug",
+        age: "7",
+        sort: "Updated",
+      });
+      assert.deepEqual(search.getAll("tech"), data.developer.tech);
+      assert.equal(search.get("q"), "demo");
+      assert.equal(search.get("type"), "Bug");
+      assert.equal(data.saved.length, 1);
+      await p.reload();
+      await p.getByText(/No matches/).waitFor();
+      if (width === 390) await p.click("#filters");
+      await p.click("#reset");
+      assert.equal(await p.locator("#chips .on").count(), 0);
+      await p.click("#useProfile");
+      assert.equal(await p.locator("#chips .on").count(), 5);
+      assert.equal(await p.inputValue("#age"), "7");
+      await p.close();
+    });
   await t.test(
     "simulated account detection, profile sync and sign out",
     async () => {

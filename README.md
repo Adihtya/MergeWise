@@ -20,6 +20,12 @@ On first sign-in MergeWise suggests up to five technologies. Existing accounts c
 
  Guest bookmarks and preferences stay in this browser. Account preferences and issue snapshots are stored separately in local SQLite with a browser copy. Sessions are held in memory and expire after a day or a restart.
 
+## Developer profile
+
+While signed in, select your username to open **Developer profile**. Choose up to five skills from GitHub suggestions or add your own. Leave the list empty to search across all technologies. Set good first issue and assignment preferences, issue type, date range and sorting. **Save profile** applies the settings to Discover and keeps the current keyword. Cancel or close to discard edits.
+
+The saved profile is separate from the last search. Changing filters, resetting them or running Detect from GitHub leaves your saved choices intact. Select **Use profile** in Filters to restore them. Your profile and bookmarks are stored on this MergeWise server.
+
 ## Discovery and insights
 
 - Select up to five technologies. Common languages match the repository language, while frameworks and custom terms search issue titles and descriptions. Results combine any selected technology with the keyword and active filters. Defaults require the good first issue label and no assignee. Reset clears all filters.

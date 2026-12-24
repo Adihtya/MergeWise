@@ -756,3 +756,100 @@ dialog.preview {
     padding: 10px 16px;
   }
 }
+
+#editor h2 {
+  margin: 0 0 4px;
+  font-size: 23px;
+}
+.identity,
+.source,
+.hint,
+#suggestions,
+#skills {
+  color: var(--muted);
+  font-size: 13px;
+}
+.source {
+  margin-top: 18px;
+  font-weight: 600;
+}
+.skillSet,
+.profileChecks,
+.profileFields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.skillSet {
+  margin: 10px 0;
+}
+.skillSet button {
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 6px 10px;
+  max-width: 100%;
+  gap: 6px;
+}
+.skillSet .lucide {
+  width: 14px;
+  height: 14px;
+}
+#skills button {
+  background: var(--mint);
+  color: var(--green);
+  border-color: transparent;
+}
+#suggestions [aria-pressed="true"] {
+  border-color: var(--green);
+  color: var(--green);
+}
+#skillMessage,
+#saveError {
+  font-size: 13px;
+  color: var(--green);
+  font-weight: 600;
+  margin-top: 6px;
+}
+.profileChecks {
+  column-gap: 24px;
+  row-gap: 0;
+}
+.profileFields > div {
+  flex: 1 1 136px;
+  min-width: 0;
+}
+.profileFields select {
+  width: 100%;
+}
+.profileFields label {
+  font-size: 13px;
+}
+#editor .actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 520px) {
+  dialog:has(#editor) {
+    padding: 16px;
+  }
+  #editor .actions {
+    gap: 4px;
+  }
+  #saveEdit {
+    padding: 10px 12px;
+  }
+  .profileFields > div {
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .profileFields select {
+    width: 60%;
+  }
+  .profileFields {
+    margin-top: 16px;
+  }
+  .profileFields label {
+    margin: 0;
+  }
+}

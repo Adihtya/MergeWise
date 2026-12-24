@@ -93,14 +93,14 @@ async function api(path, data) {
   if (!r.ok) throw Error(json.error || "Request failed");
   return json;
 }
-function persist() {
+function persist(alreadySaved = false) {
   const body = JSON.stringify(profile);
   try {
     localStorage.setItem("mw" + (me.user?.id || ""), body);
   } catch {
     notify("Browser storage unavailable");
   }
-  if (me.user)
+  if (me.user && !alreadySaved)
     sync = sync
       .then(() => api("profile", JSON.parse(body)))
       .catch((e) => notify("Sync failed: " + e.message));
@@ -127,17 +127,21 @@ el("chips").onclick = (e) => {
   const b = e.target.closest("button");
   if (b) toggle(b.textContent);
 };
-el("add").onsubmit = (e) => {
-  e.preventDefault();
-  let t = el("tech")
-    .value.trim()
+function technology(value) {
+  const t = value
+    .trim()
     .replace(/[^\p{L}\p{N} .#+_-]/gu, "")
     .trim();
-  if (!t) return notify("Enter a technology");
-  t =
+  return (
     [...el("languages").options].find(
       (o) => o.value.toLowerCase() === t.toLowerCase(),
-    )?.value || t;
+    )?.value || t
+  );
+}
+el("add").onsubmit = (e) => {
+  e.preventDefault();
+  const t = technology(el("tech").value);
+  if (!t) return notify("Enter a technology");
   el("tech").value = "";
   if (!profile.tech.includes(t)) toggle(t);
 };
@@ -175,11 +179,11 @@ function render() {
     `<div class="message">${saved ? "Bookmark an issue in Discover to see it here." : "No matches. Try fewer filters or a broader keyword."}</div>`;
   icons();
 }
-async function load(next = false) {
+async function load(next = false, alreadySaved = false) {
   const n = ++request;
   const p = params();
   profile.prefs = Object.fromEntries(p);
-  persist();
+  persist(alreadySaved);
   el("more").hidden = true;
   if (saved) {
     render();
@@ -225,7 +229,7 @@ async function load(next = false) {
     }
   }
 }
-function view(v) {
+function view(v, alreadySaved = false) {
   saved = v;
   el("saved").classList.toggle("active", v);
   el("discover").classList.toggle("active", !v);
@@ -233,7 +237,7 @@ function view(v) {
   $(".layout").style.display = v ? "block" : "";
   $(".layout").style.marginTop = v ? "30px" : "";
   el("heading").textContent = v ? "Saved issues" : "Open issues";
-  load();
+  load(false, alreadySaved);
 }
 el("saved").onclick = () => view(true);
 el("discover").onclick = () => view(false);
@@ -328,7 +332,11 @@ async function detect() {
   button.textContent = "Checking repositories…";
   try {
     const a = await api("detect");
-    if (previous !== JSON.stringify(profile.tech)) return;
+    if (
+      previous !== JSON.stringify(profile.tech) ||
+      (dialog.open && el("editor"))
+    )
+      return;
     if (!a.length)
       return notify("No technologies found in public non-fork repositories.");
     profile.tech = a;
@@ -343,6 +351,156 @@ async function detect() {
   }
 }
 el("detect").onclick = detect;
+const checks = ["first", "free"];
+const choices = ["type", "age", "sort"];
+function applyProfile(defaults, alreadySaved = false) {
+  profile.tech = [...defaults.tech];
+  for (const key of checks) el(key).checked = defaults[key];
+  for (const key of choices) el(key).value = defaults[key];
+  chips();
+  view(false, alreadySaved);
+}
+el("useProfile").onclick = () => applyProfile(profile.developer);
+
+async function editProfile() {
+  const initial = profile.developer || {
+    tech: profile.tech,
+    ...Object.fromEntries(checks.map((k) => [k, el(k).checked])),
+    ...Object.fromEntries(choices.map((k) => [k, el(k).value])),
+  };
+  let skills = [...initial.tech];
+  popup(`<section id="editor">
+    <h2>Developer profile</h2>
+    <div class="row identity">${github} @${esc(me.user.login)}</div>
+    <div class="group">
+      <div class="row"><strong>Skills</strong><small class="right" id="skillCount"></small></div>
+      <div id="skills" class="skillSet"></div>
+      <form id="addSkill"><input id="skill" aria-label="Add skill" placeholder="Add a language or framework" list="languages" maxlength="30"><button class="link">Add skill</button></form>
+      <div id="skillMessage" role="status"></div>
+      <div class="row source">${icon("git-branch")} Detected on GitHub</div>
+      <div id="suggestions" class="skillSet" aria-live="polite">Checking public repositories…</div>
+    </div>
+    <div class="group"><strong>Contribution preferences</strong>
+      <div class="profileChecks">${checks.map((k) => `<label><input type="checkbox" id="edit-${k}">${esc(el(k).parentElement.textContent.trim())}</label>`).join("")}</div>
+      <div class="profileFields">${choices.map((k, i) => `<div><label for="edit-${k}">${["Issue type", "Date posted", "Sort by"][i]}</label><select id="edit-${k}">${el(k).innerHTML}</select></div>`).join("")}</div>
+    </div>
+    <p class="hint">Saving updates Discover. Select <strong>Use profile</strong> in Filters to restore your preferences anytime.</p>
+    <div role="alert" id="saveError"></div>
+    <div class="row group actions"><button class="link" id="out">Sign out</button><button class="right" id="cancelEdit">Cancel</button><button class="primary" id="saveEdit">Save profile</button></div>
+  </section>`);
+  const editor = el("editor");
+  for (const k of checks) el("edit-" + k).checked = initial[k];
+  for (const k of choices) el("edit-" + k).value = initial[k];
+  let detected;
+  const has = (name) =>
+    skills.some((s) => s.toLowerCase() === name.toLowerCase());
+  function renderSkills() {
+    el("skillCount").textContent = skills.length + " of 5";
+    el("skills").innerHTML =
+      skills
+        .map(
+          (s) =>
+            `<button aria-label="Remove ${esc(s)}">${esc(s)} ${icon("x")}</button>`,
+        )
+        .join("") || "All technologies";
+    if (detected)
+      el("suggestions").innerHTML =
+        detected
+          .map(
+            (s) =>
+              `<button aria-pressed="${has(s)}">${icon(has(s) ? "check" : "plus")}${esc(s)}</button>`,
+          )
+          .join("") || "No technologies detected.";
+    icons();
+  }
+  function change(name, remove) {
+    const message = el("skillMessage");
+    message.textContent = "";
+    if (remove)
+      skills = skills.filter((s) => s.toLowerCase() !== name.toLowerCase());
+    else if (!name) return (message.textContent = "Enter a skill.");
+    else if (has(name)) return (message.textContent = "Already selected.");
+    else if (skills.length >= 5)
+      return (message.textContent = "Remove a skill before adding another.");
+    else skills.push(name);
+    renderSkills();
+    return true;
+  }
+  el("skills").onclick = (e) => {
+    const button = e.target.closest("button");
+    if (button) {
+      change(button.textContent.trim(), true);
+      el("skill").focus();
+    }
+  };
+  el("suggestions").onclick = (e) => {
+    const button = e.target.closest("button");
+    if (!button) return;
+    const name = button.textContent;
+    const index = [...button.parentNode.children].indexOf(button);
+    change(name, has(name));
+    el("suggestions").children[index].focus();
+  };
+  el("addSkill").onsubmit = (e) => {
+    e.preventDefault();
+    if (change(technology(el("skill").value)) === true) el("skill").value = "";
+  };
+  el("cancelEdit").onclick = () => dialog.close();
+  el("out").onclick = async () => {
+    await sync;
+    await api("logout", {});
+    location.assign("/");
+  };
+  el("saveEdit").onclick = async () => {
+    if (
+      el("skill").value.trim() &&
+      change(technology(el("skill").value)) !== true
+    ) {
+      el("skill").focus();
+      return;
+    }
+    el("skill").value = "";
+    const defaults = { tech: skills };
+    for (const k of checks) defaults[k] = el("edit-" + k).checked;
+    for (const k of choices) defaults[k] = el("edit-" + k).value;
+    const prefs = { q: el("query").value.trim() };
+    for (const k of checks) if (defaults[k]) prefs[k] = "1";
+    for (const k of choices) prefs[k] = defaults[k];
+    editor.inert = true;
+    el("close").disabled = true;
+    dialog.oncancel = (e) => e.preventDefault();
+    try {
+      await sync;
+      await api("profile", {
+        ...profile,
+        developer: defaults,
+        tech: skills,
+        prefs,
+      });
+      profile.developer = defaults;
+      el("useProfile").hidden = false;
+      dialog.close();
+      applyProfile(defaults, true);
+      notify("Profile saved.");
+    } catch (e) {
+      el("saveError").textContent = "Could not save profile. " + e.message;
+    } finally {
+      editor.inert = false;
+      el("close").disabled = false;
+      dialog.oncancel = null;
+    }
+  };
+  renderSkills();
+  try {
+    detected = await api("detect");
+    if (editor.isConnected) renderSkills();
+  } catch {
+    if (editor.isConnected)
+      el("suggestions").textContent =
+        "Suggestions unavailable. Add skills manually.";
+  }
+}
+
 async function init() {
   try {
     me = await api("me");
@@ -352,14 +510,7 @@ async function init() {
   el("login").innerHTML = github + esc(me.user?.login || "Sign in with GitHub");
   el("login").onclick = () => {
     if (me.user) {
-      popup(
-        `<h2>${esc(me.user.login)}</h2><p>Bookmarks and preferences sync with this MergeWise server.</p><button class="dark" id="out">Sign out</button>`,
-      );
-      el("out").onclick = async () => {
-        await sync;
-        await api("logout", {});
-        location.assign("/");
-      };
+      editProfile();
     } else if (me.enabled) location.assign("/login");
     else
       popup(
@@ -375,6 +526,12 @@ async function init() {
     me.profile ||
     JSON.parse(localStorage.getItem("mw" + (me.user?.id || "")) || "null") ||
     profile;
+  el("useProfile").hidden = !me.user || !profile.developer;
+  if (me.user) {
+    el("login").title = "Edit developer profile";
+    el("login").setAttribute("aria-haspopup", "dialog");
+    el("login").insertAdjacentHTML("beforeend", icon("chevron-down"));
+  }
   const p = profile.prefs;
   if (p) {
     for (const f of ["first", "free"]) el(f).checked = !!p[f];
