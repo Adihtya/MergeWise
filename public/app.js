@@ -1,0 +1,384 @@
+const $ = (s) => document.querySelector(s),
+  el = (id) => $("#" + id),
+  icon = (name) => `<i data-lucide="${name}"></i>`,
+  icons = () => lucide.createIcons();
+const esc = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const github =
+  '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-1.08-2.7-1.08-.36-.93-.89-1.18-.89-1.18-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.35-1.02.08-2.12 0 0 .67-.21 2.2.82a7.7 7.7 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.43 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.08-1.88 3.75-3.66 3.95.29.25.54.74.54 1.49v2.34c0 .21.15.46.55.38A8 8 0 0 0 8 0"/></svg>';
+let trees = "";
+for (let i = 0; i < 52; i++) {
+  const x = 180 + i * 8,
+    y = 223 - (x - 180) * 0.14 + 14 * Math.sin(i * 0.24),
+    h = (12 + Math.sin(i * 31) * 10) * (x / 180) + (i === 46 ? 36 : 0);
+  trees += `<path transform="translate(${x} ${y}) scale(${h / 50})" d="M0-50L-8-30H-5L-12-16H-8L-15 0H15L8-16H12L5-30H8Z" />`;
+}
+el("scene").innerHTML =
+  `<circle fill="#ffdf99" cx="325" cy="87" r="48"/><path fill="#fff" opacity=".76" d="M130 69q4-10 18-8q17-32 40-4q20-2 26 12ZM420 37q6-9 17-6q12-21 29 0q13-2 18 6Z"/>
+<path fill="#b3ded0" d="M0 210L145 108L167 118L229 76L330 150L505 78L580 103V210Z"/>
+<path fill="#86c6b0" d="M34 210L165 154L194 162L294 98L368 143L483 109L580 69V210Z"/>
+<path fill="#51a68b" d="M100 210L251 150L298 159L423 64L580 175V210Z"/>
+<path fill="#328c77" d="M423 64L397 118L421 113L373 167L580 200V151L501 125Z"/>
+<path fill="#fcf8da" d="M386 92L423 64L463 93L437 83L441 94L419 80L403 91L408 81Z"/>
+<path fill="#21775f" d="M100 210Q193 166 264 180T460 155L580 112V210Z"/>
+<path d="M423 65V21" stroke="#124a3b" stroke-width="3"/><path fill="#f58645" d="M424 21q11-5 22 0t21-1l-7 9 7 9q-9 5-21 0t-22 0Z"/>
+<path d="M126 211Q148 119 251 146T382 98" stroke="#fffbdb" stroke-width="2.5" fill="none" stroke-dasharray="5 6"/><circle cx="251" cy="146" r="6" stroke="white" stroke-width="3" fill="#067558"/>
+<g fill="#125946">${trees}<path d="M150 210Q250 185 320 198T580 134V210Z"/></g>
+<path d="M215 43q7-2 12 5q4-8 12-7m14-10q6 0 9 5q2-6 9-6m227 38q7-1 10 5q4-7 11-7" fill="none" stroke="#337862" stroke-width="2"/>`;
+const colors = {
+  JavaScript: "#edc229",
+  TypeScript: "#3178c6",
+  Python: "#4485bb",
+  React: "#16b5da",
+  Go: "#00add8",
+  Rust: "#c37347",
+  Java: "#e27937",
+  "Next.js": "#888",
+  Vue: "#41b883",
+};
+el("languages").innerHTML = [
+  ...Object.keys(colors),
+  "Swift",
+  "Ruby",
+  "PHP",
+  "Kotlin",
+  "Dart",
+  "CSS",
+  "HTML",
+  "C++",
+  "C#",
+  "Flutter",
+  "Angular",
+  "Node.js",
+  "Tailwind",
+]
+  .map((x) => `<option>${x}</option>`)
+  .join("");
+let me = {},
+  profile = { tech: [], saved: [] },
+  saved = false,
+  items = [],
+  page = 1,
+  request = 0,
+  toastTimer,
+  sync = Promise.resolve();
+const dialog = $("dialog");
+function notify(msg) {
+  el("toast").textContent = msg;
+  el("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el("toast").hidden = true), 4000);
+}
+const md = window.markdownit({ html: false, linkify: true });
+md.renderer.rules.image = (tokens, k) =>
+  esc(tokens[k].content || "Image on GitHub");
+function popup(html, preview = false) {
+  dialog.classList.toggle("preview", preview);
+  dialog.scrollTop = 0;
+  el("detail").innerHTML = html;
+  dialog.showModal();
+  icons();
+}
+el("close").onclick = () => dialog.close();
+async function api(path, data) {
+  const r = await fetch(
+    "/" + path,
+    data ? { method: "POST", body: JSON.stringify(data) } : {},
+  );
+  const json = await r.json();
+  if (!r.ok) throw Error(json.error || "Request failed");
+  return json;
+}
+function persist() {
+  const body = JSON.stringify(profile);
+  try {
+    localStorage.setItem("mw" + (me.user?.id || ""), body);
+  } catch {
+    notify("Browser storage unavailable");
+  }
+  if (me.user)
+    sync = sync
+      .then(() => api("profile", JSON.parse(body)))
+      .catch((e) => notify("Sync failed: " + e.message));
+}
+function chips() {
+  el("chips").innerHTML = [
+    ...new Set([...Object.keys(colors), ...profile.tech]),
+  ]
+    .map(
+      (t) =>
+        `<button aria-pressed="${profile.tech.includes(t)}" class="${profile.tech.includes(t) ? "on" : ""}"><b style="background:${Object.hasOwn(colors, t) ? colors[t] : "#799"}"></b>${esc(t)}</button>`,
+    )
+    .join("");
+}
+function toggle(t) {
+  if (profile.tech.includes(t))
+    profile.tech = profile.tech.filter((v) => v !== t);
+  else if (profile.tech.length < 5) profile.tech.push(t);
+  else return notify("Choose up to five technologies.");
+  chips();
+  load();
+}
+el("chips").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (b) toggle(b.textContent);
+};
+el("add").onsubmit = (e) => {
+  e.preventDefault();
+  let t = el("tech")
+    .value.trim()
+    .replace(/[^\p{L}\p{N} .#+_-]/gu, "")
+    .trim();
+  if (!t) return notify("Enter a technology");
+  t =
+    [...el("languages").options].find(
+      (o) => o.value.toLowerCase() === t.toLowerCase(),
+    )?.value || t;
+  el("tech").value = "";
+  if (!profile.tech.includes(t)) toggle(t);
+};
+function params() {
+  const p = new URLSearchParams();
+  for (const f of ["first", "free"]) if (el(f).checked) p.set(f, "1");
+  for (const f of ["age", "type", "sort"]) p.set(f, el(f).value);
+  for (const t of profile.tech) p.append("tech", t);
+  p.set("q", el("query").value.trim());
+  return p;
+}
+function ago(d) {
+  const m = Math.max(0, (Date.now() - Date.parse(d)) / 60000);
+  return m < 1
+    ? "Just now"
+    : m < 60
+      ? Math.floor(m) + "m ago"
+      : m < 1440
+        ? Math.floor(m / 60) + "h ago"
+        : Math.floor(m / 1440) + "d ago";
+}
+function render() {
+  el("count").textContent = profile.saved.length;
+  const data = saved ? profile.saved : items;
+  el("list").innerHTML =
+    data
+      .map((i, k) => {
+        const marked = profile.saved.some((j) => j.url === i.url);
+        const tags = [...new Set([...i.matches, ...i.labels])].slice(0, 5);
+        return `<article data-index="${k}"><div class="repo row"><img alt="" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} &nbsp; #${i.number}</span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}">${icon("bookmark")}</button></div>
+ <button class="title" data-action="preview">${esc(i.title)}</button><div class="tags">${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
+ <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener">GitHub ${icon("arrow-up-right")}</a></div></article>`;
+      })
+      .join("") ||
+    `<div class="message">${saved ? "Bookmark an issue in Discover to see it here." : "No matches. Try fewer filters or a broader keyword."}</div>`;
+  icons();
+}
+async function load(next = false) {
+  const n = ++request;
+  const p = params();
+  profile.prefs = Object.fromEntries(p);
+  persist();
+  el("more").hidden = true;
+  if (saved) {
+    render();
+    return;
+  }
+  if (!next) {
+    el("more").disabled = false;
+    el("more").textContent = "Load more";
+    page = 1;
+    items = [];
+    el("list").innerHTML =
+      '<div class="message">Searching public GitHub issues…</div>';
+  } else {
+    el("more").hidden = false;
+    el("more").disabled = true;
+    el("more").textContent = "Loading…";
+  }
+  p.set("page", next ? page + 1 : 1);
+  try {
+    const r = await api("search?" + p);
+    if (request !== n) return;
+    if (next) page++;
+    items = [
+      ...new Map([...items, ...r.items].map((i) => [i.url, i])).values(),
+    ];
+    render();
+    el("more").hidden = !r.more;
+    if (r.partial) notify("GitHub returned partial results.");
+  } catch (e) {
+    if (n !== request) return;
+    if (next) {
+      notify(e.message);
+      el("more").hidden = false;
+    } else {
+      el("list").innerHTML =
+        `<div class="message">${esc(e.message)}<button id="retry" class="link">Retry</button></div>`;
+      el("retry").onclick = () => load();
+    }
+  } finally {
+    if (n === request) {
+      el("more").disabled = false;
+      el("more").textContent = "Load more";
+    }
+  }
+}
+function view(v) {
+  saved = v;
+  el("saved").classList.toggle("active", v);
+  el("discover").classList.toggle("active", !v);
+  for (const x of ["aside", "#hero", "#sort", "#filters"]) $(x).hidden = v;
+  $(".layout").style.display = v ? "block" : "";
+  $(".layout").style.marginTop = v ? "30px" : "";
+  el("heading").textContent = v ? "Saved issues" : "Open issues";
+  load();
+}
+el("saved").onclick = () => view(true);
+el("discover").onclick = () => view(false);
+el("filters").onclick = () => $("aside").classList.toggle("show");
+el("search").onsubmit = (e) => {
+  e.preventDefault();
+  load();
+};
+for (const id of ["age", "type", "sort", "first", "free"])
+  el(id).onchange = () => load();
+el("reset").onclick = () => {
+  profile.tech = [];
+  for (const s of document.querySelectorAll("select")) s.selectedIndex = 0;
+  el("first").checked = el("free").checked = false;
+  el("query").value = "";
+  chips();
+  load();
+};
+el("more").onclick = () => load(true);
+el("list").onclick = async (e) => {
+  const action = e.target.closest("button")?.dataset.action;
+  if (!action) return;
+  const i = (saved ? profile.saved : items)[
+    e.target.closest("article").dataset.index
+  ];
+  if (action === "save") {
+    const idx = profile.saved.findIndex((j) => j.url === i.url);
+    if (idx < 0) profile.saved.unshift(i);
+    else profile.saved.splice(idx, 1);
+    persist();
+    render();
+    notify(idx < 0 ? "Issue saved" : "Bookmark removed");
+    return;
+  }
+  if (action === "preview") {
+    popup(
+      `<div class="preview-head">${icon("circle-dot")} ${esc(i.repo)} #${i.number}</div>
+    <section class="reader" tabindex="0"><h2 id="issueTitle">${esc(i.title).replace(/`([^`]+)`/g, "<code>$1</code>")}</h2>
+    <div class="markdown">${md.render(i.body || "No description provided.")}</div>
+    ${i.body?.length >= 6000 ? "<p>Preview limited to 6,000 characters. Continue on GitHub.</p>" : ""}</section>
+    <footer><a class="primary" href="${esc(i.url)}" target="_blank" rel="noopener">Open on GitHub ${icon("arrow-up-right")}</a></footer>`,
+      true,
+    );
+    for (const a of dialog.querySelectorAll(".markdown a")) {
+      try {
+        const url = new URL(a.getAttribute("href"), i.url);
+        if (!["https:", "http:"].includes(url.protocol)) throw Error();
+        a.href = url.href;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      } catch {
+        a.replaceWith(a.textContent);
+      }
+    }
+    return;
+  }
+  popup(
+    `<h2>Repository insights</h2>${esc(i.repo)}<div id="stats"><p>Checking review and merge history…</p></div>`,
+  );
+  const target = el("stats");
+  try {
+    const r = await api("insights?repo=" + encodeURIComponent(i.repo));
+    function metric(label, m) {
+      return `<p>${label} · <b>${m.n < 3 ? "Insufficient data" : m.h < 24 ? Math.round(m.h * 10) / 10 + " hours" : Math.round(m.h / 2.4) / 10 + " days"}</b> (${m.n})</p>`;
+    }
+    target.innerHTML =
+      metric("Median first team reply", r.response) +
+      metric("Median issue closure", r.closure) +
+      metric("Median time to merge", r.merge) +
+      metric("Median first team review", r.review) +
+      `<p>${r.merge.n} of ${r.total} closed pull requests merged.</p><p class="repo">Sample from the last 100 updated closed issues and PRs, plus 50 closed PRs. Replies cover ${r.reports} external issue reports. Reviews cover up to ${r.sample} recent external PRs and count formal reviews by owners, members or collaborators. Medians exclude missing events and require three observations. Closure can include unresolved reports.</p>`;
+  } catch (e) {
+    target.textContent = e.message;
+  }
+};
+function theme(n) {
+  document.body.classList.toggle("night", n);
+  el("theme").innerHTML = icon(n ? "sun" : "moon");
+  icons();
+}
+theme(localStorage.theme === "dark");
+el("theme").onclick = () => {
+  const n = !document.body.classList.contains("night");
+  localStorage.theme = n ? "dark" : "light";
+  theme(n);
+};
+async function detect() {
+  try {
+    const a = await api("detect");
+    if (!a.length)
+      return notify("No languages found in public non-fork repositories.");
+    profile.tech = a;
+    chips();
+    view(false);
+    notify("Updated from public repository languages.");
+  } catch (e) {
+    notify(e.message);
+  }
+}
+el("detect").onclick = detect;
+async function init() {
+  try {
+    me = await api("me");
+  } catch (e) {
+    notify(e.message);
+  }
+  el("login").innerHTML = github + esc(me.user?.login || "Sign in with GitHub");
+  el("login").onclick = () => {
+    if (me.user) {
+      popup(
+        `<h2>${esc(me.user.login)}</h2><p>Bookmarks and preferences sync with this MergeWise server.</p><button class="dark" id="out">Sign out</button>`,
+      );
+      el("out").onclick = async () => {
+        await sync;
+        await api("logout", {});
+        location.assign("/");
+      };
+    } else if (me.enabled) location.assign("/login");
+    else
+      popup(
+        "<h2>GitHub sign-in needs setup</h2><p>This local server needs GitHub OAuth credentials. See README.md for setup instructions. You can search and save issues on this device without signing in.</p>",
+      );
+  };
+  if (location.search === "?failed") {
+    notify("GitHub sign-in failed or was cancelled.");
+    history.replaceState(null, "", "/");
+  }
+  el("detect").hidden = !me.user;
+  profile =
+    me.profile ||
+    JSON.parse(localStorage.getItem("mw" + (me.user?.id || "")) || "null") ||
+    profile;
+  const p = profile.prefs;
+  if (p) {
+    for (const f of ["first", "free"]) el(f).checked = !!p[f];
+    for (const f of ["age", "type", "sort"]) el(f).value = p[f];
+    el("query").value = p.q;
+  }
+  el("count").textContent = profile.saved.length;
+  chips();
+  icons();
+  if (me.user && !p) {
+    await detect();
+    if (request) return;
+  }
+  load();
+}
+init();

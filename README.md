@@ -1,0 +1,27 @@
+# MergeWise
+
+Find open issues across public GitHub repositories and check how quickly a team responds, closes reports and merges pull requests.
+
+## Run locally
+
+Use Node 24 or newer. Run `npm ci` and `npm start`, then open http://localhost:4173. No account is needed for discovery. The server binds to loopback. Use the exact hostname configured in APP_URL for sign-in.
+
+## Enable GitHub sign-in
+
+1. Create a GitHub OAuth app at https://github.com/settings/applications/new with homepage http://localhost:4173 and callback http://localhost:4173/callback.
+2. Copy .env.example to .env. Fill GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET locally. Keep .env private.
+3. Restart the server with npm start and select Sign in with GitHub. No private repository scopes are requested.
+
+The first sign-in proposes up to five primary languages from the latest 100 public repositories by push date, excluding forks. Edit the selection or use Detect from GitHub to replace it. Guest bookmarks and preferences stay in this browser. Account preferences and issue snapshots are stored separately in local SQLite with a browser copy. Sessions are held in memory and expire after a day or a restart.
+
+## Discovery and insights
+
+- Select up to five technologies. Common languages match the repository language, while frameworks and custom terms search issue titles and descriptions. Results combine any selected technology with the keyword and active filters. Defaults require the good first issue label and no assignee. Reset clears all filters.
+- Click a title to preview up to 6,000 characters. Open GitHub for current status, linked PRs and full discussion. Unassigned does not guarantee unclaimed. Saved issues are snapshots.
+- GitHub search is cached for 90 seconds and limited to 1,000 results per technology. Insights are cached for 30 minutes and can use up to 12 requests per repository. Guest limits are shared by IP.
+- Closure uses non-PR entries among the 100 most recently updated closed issues and PRs. Merge time uses merged entries among 50 recently updated closed PRs. Open work is excluded. A closed issue may have been declined.
+- First replies and formal reviews sample up to five external reports and five external PRs from those sets. Only the first 100 comments or reviews per item are examined. Team membership is approximated from GitHub owner, member and collaborator associations. Missing responses are excluded. Fewer than three observations yield insufficient data. Historical medians cannot predict a particular review.
+
+## Tests
+
+Run `npx playwright install chromium --only-shell` then `npm test`. Browser tests start a local server on port 44173 and intercept GitHub-facing data with deterministic fixtures. Verify live OAuth separately with your own app credentials.

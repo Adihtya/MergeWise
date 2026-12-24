@@ -1,0 +1,354 @@
+import http from "node:http";
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
+const {
+  GITHUB_CLIENT_ID: id,
+  GITHUB_CLIENT_SECRET: secret,
+  PORT = 4173,
+} = process.env;
+const origin = process.env.APP_URL || "http://localhost:" + PORT;
+const db = new DatabaseSync("mergewise.sqlite");
+db.exec(
+  "CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY,data TEXT)",
+);
+const sessions = new Map(),
+  cache = new Map();
+const key = () => randomBytes(32).toString("hex");
+setInterval(() => {
+  for (const map of [sessions, cache])
+    for (const [k, v] of map) if (v.until < Date.now()) map.delete(k);
+}, 60000).unref();
+async function github(path, s, ttl = 300000) {
+  const k = (s.user?.id || 0) + path;
+  if (cache.get(k)?.until > Date.now()) return cache.get(k).value;
+  const value = (async () => {
+    const r = await fetch("https://api.github.com/" + path, {
+      headers: {
+        "User-Agent": "MergeWise",
+        ...(s.token ? { Authorization: "Bearer " + s.token } : {}),
+      },
+      signal: AbortSignal.timeout(18000),
+    });
+    if (!r.ok)
+      throw Error(
+        r.status === 403 || r.status === 429
+          ? "GitHub limited requests. Retry later or sign in for a higher limit."
+          : r.status === 422
+            ? "GitHub could not run this search. Try fewer filters."
+            : r.status === 401
+              ? "Please sign out and reconnect GitHub."
+              : "GitHub is unavailable (" + r.status + "). Please retry.",
+      );
+    return r.json();
+  })();
+  if (cache.size > 500) cache.delete(cache.keys().next().value);
+  cache.set(k, { value, until: Date.now() + ttl });
+  try {
+    return await value;
+  } catch (e) {
+    cache.delete(k);
+    throw e;
+  }
+}
+const clean = (x) =>
+  String(x || "")
+    .replace(/[^\p{L}\p{N} .#+_-]/gu, " ")
+    .trim()
+    .slice(0, 100);
+const languages = [
+  "JavaScript",
+  "TypeScript",
+  "Python",
+  "Rust",
+  "Go",
+  "Java",
+  "Ruby",
+  "C++",
+  "C",
+  "C#",
+  "Swift",
+  "Kotlin",
+  "PHP",
+  "Dart",
+  "Scala",
+  "CSS",
+  "HTML",
+  "Shell",
+];
+function issue(i) {
+  return {
+    repo: i.repository_url.split("/").slice(-2).join("/"),
+    number: i.number,
+    title: i.title,
+    labels: i.labels.map((l) => l.name),
+    comments: i.comments,
+    date: i.created_at,
+    assigned: i.assignees.length,
+    body: (i.body || "").slice(0, 6000),
+    url: i.html_url,
+  };
+}
+async function search(p, s) {
+  const tech = p.getAll("tech").map(clean).filter(Boolean).slice(0, 5);
+  const page = Math.min(50, Math.max(1, +p.get("page") || 1));
+  const type = {
+    Bug: "bug",
+    Feature: "enhancement",
+    Documentation: "documentation",
+  }[p.get("type")];
+  const age = +p.get("age");
+  const base = [
+    "is:public is:issue is:open archived:false",
+    clean(p.get("q")),
+    p.has("free") ? "no:assignee" : "",
+    p.has("first") ? 'label:"good first issue"' : "",
+    type ? "label:" + type : "",
+    age > 0 && age <= 365
+      ? "created:>=" + new Date(Date.now() - age * 86400000).toISOString()
+      : "",
+  ];
+  const sort =
+    { Updated: "updated", Discussion: "comments" }[p.get("sort")] || "created";
+  const results = await Promise.all(
+    (tech.length ? tech : [""]).map(async (t) => {
+      const match = !t
+        ? ""
+        : languages.includes(t)
+          ? 'language:"' + t + '"'
+          : '"' + t + '" in:title,body';
+      const query = new URLSearchParams({
+        q: [...base, match].filter(Boolean).join(" "),
+        sort,
+        order: sort === "comments" ? "asc" : "desc",
+        per_page: 20,
+        page,
+      });
+      return { ...(await github("search/issues?" + query, s, 90000)), t };
+    }),
+  );
+  const all = new Map();
+  for (const r of results)
+    for (const i of r.items) {
+      if (!all.has(i.id))
+        all.set(i.id, { ...issue(i), updated: i.updated_at, matches: [] });
+      if (r.t) all.get(i.id).matches.push(r.t);
+    }
+  const items = [...all.values()].sort((a, b) =>
+    sort === "comments"
+      ? a.comments - b.comments
+      : Date.parse(b[sort === "updated" ? "updated" : "date"]) -
+        Date.parse(a[sort === "updated" ? "updated" : "date"]),
+  );
+  return {
+    items,
+    more: page < 50 && results.some((r) => r.total_count > 20 * page),
+    partial: results.some((r) => r.incomplete_results),
+  };
+}
+async function insights(repo, s) {
+  const get = (x) => github("repos/" + repo + "/" + x, s, 1800000);
+  const [issues, prs] = await Promise.all([
+    get("issues?state=closed&sort=updated&per_page=100"),
+    get("pulls?state=closed&sort=updated&per_page=50"),
+  ]);
+  const closed = issues.filter((i) => !i.pull_request),
+    merged = prs.filter((i) => i.merged_at);
+  const duration = (a, b) => (Date.parse(b) - Date.parse(a)) / 36e5;
+  const stats = (a) => {
+    a.sort((x, y) => x - y);
+    return {
+      n: a.length,
+      h: a.length
+        ? (a[Math.floor(a.length / 2)] + a[Math.floor((a.length - 1) / 2)]) / 2
+        : null,
+    };
+  };
+  const team = (c) =>
+    ["MEMBER", "OWNER", "COLLABORATOR"].includes(c.author_association) &&
+    c.user?.type === "User";
+  const sample = prs
+    .filter((p) => !team(p) && p.user?.type === "User")
+    .slice(0, 5);
+  const reports = closed
+    .filter((i) => !team(i) && i.user?.type === "User")
+    .slice(0, 5);
+  const responses = await Promise.all(
+    reports.map(async (i) => {
+      if (!i.comments) return null;
+      const comments = await get(
+        "issues/" + i.number + "/comments?per_page=100",
+      );
+      const first = comments.find((c) => team(c) && c.user.id !== i.user.id);
+      return first ? duration(i.created_at, first.created_at) : null;
+    }),
+  );
+  const first = await Promise.all(
+    sample.map(async (p) => {
+      const reviews = await get("pulls/" + p.number + "/reviews?per_page=100");
+      const r = reviews.find(
+        (c) => team(c) && c.user.id !== p.user.id && c.submitted_at,
+      );
+      return r ? duration(p.created_at, r.submitted_at) : null;
+    }),
+  );
+  return {
+    response: stats(responses.filter((x) => x !== null)),
+    reports: reports.length,
+    closure: stats(closed.map((i) => duration(i.created_at, i.closed_at))),
+    merge: stats(merged.map((i) => duration(i.created_at, i.merged_at))),
+    review: stats(first.filter((x) => x !== null)),
+    sample: sample.length,
+    total: prs.length,
+  };
+}
+const files = {
+  "/": ["public/index.html", "text/html"],
+  "/app.js": ["public/app.js", "text/javascript"],
+  "/style.css": ["public/style.css", "text/css"],
+  "/markdown.js": [
+    "node_modules/markdown-it/dist/browser/markdown-it.umd.min.js",
+    "text/javascript",
+  ],
+  "/icons.js": [
+    "node_modules/lucide/dist/umd/lucide.min.js",
+    "text/javascript",
+  ],
+};
+http
+  .createServer(async (req, res) => {
+    const url = new URL(req.url, origin),
+      path = url.pathname,
+      p = url.searchParams;
+    const send = (x) => {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify(x));
+    };
+    const redirect = (x) => {
+      res.writeHead(302, { location: x });
+      res.end();
+    };
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; img-src 'self' https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+    );
+    try {
+      if (Object.hasOwn(files, path)) {
+        const [file, mime] = files[path];
+        res.setHeader("Content-Type", mime + "; charset=utf-8");
+        return res.end(await readFile(file));
+      }
+      const sid = req.headers.cookie?.match(/(?:^|; )mw=([a-f0-9]+)/)?.[1];
+      const s = sessions.get(sid) || {};
+      function session(obj) {
+        sessions.delete(sid);
+        const k = key();
+        sessions.set(k, { ...obj, until: Date.now() + 86400000 });
+        res.setHeader(
+          "Set-Cookie",
+          "mw=" +
+            k +
+            "; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400" +
+            (origin.startsWith("https:") ? "; Secure" : ""),
+        );
+      }
+      if (path === "/login" && id && secret) {
+        const state = key();
+        session({ state });
+        return redirect(
+          "https://github.com/login/oauth/authorize?" +
+            new URLSearchParams({
+              client_id: id,
+              state,
+              redirect_uri: origin + "/callback",
+            }),
+        );
+      }
+      if (path === "/callback") {
+        if (!s.state || s.state !== p.get("state") || !p.get("code"))
+          return redirect("/?failed");
+        delete s.state;
+        const { access_token: token } = await (
+          await fetch("https://github.com/login/oauth/access_token", {
+            method: "POST",
+            headers: { Accept: "application/json" },
+            body: new URLSearchParams({
+              client_id: id,
+              client_secret: secret,
+              code: p.get("code"),
+              redirect_uri: origin + "/callback",
+            }),
+          })
+        ).json();
+        if (!token) return redirect("/?failed");
+        const { login, id: uid } = await github("user", {
+          token,
+          user: { id: key() },
+        });
+        session({ token, user: { login, id: uid } });
+        return redirect("/");
+      }
+      if (req.method === "POST") {
+        if (req.headers.origin !== origin)
+          throw Error("Open " + origin + " to save changes.");
+        if (path === "/logout") {
+          sessions.delete(sid);
+          return send({});
+        }
+        if (path === "/profile" && s.user) {
+          let data = "";
+          for await (const c of req) {
+            data += c;
+            if (data.length > 2000000) throw Error("Profile too large");
+          }
+          JSON.parse(data);
+          db.prepare("INSERT OR REPLACE INTO profiles VALUES (?,?)").run(
+            s.user.id,
+            data,
+          );
+          return send({});
+        }
+      }
+      if (path === "/me")
+        return send({
+          enabled: !!(id && secret),
+          user: s.user,
+          profile: s.user
+            ? JSON.parse(
+                db
+                  .prepare("SELECT data FROM profiles WHERE id=?")
+                  .get(s.user.id)?.data || "null",
+              )
+            : null,
+        });
+      if (path === "/detect" && s.user) {
+        const repos = await github(
+          "users/" + s.user.login + "/repos?sort=pushed&per_page=100",
+          s,
+        );
+        const counts = {};
+        for (const r of repos.filter((r) => !r.fork && r.language))
+          counts[r.language] = (counts[r.language] || 0) + 1;
+        return send(
+          Object.keys(counts)
+            .sort((a, b) => counts[b] - counts[a])
+            .slice(0, 5),
+        );
+      }
+      if (path === "/search") return send(await search(p, s));
+      if (
+        path === "/insights" &&
+        /^[\w-]+\/[\w.-]+$/.test(p.get("repo")) &&
+        !p.get("repo").includes("..")
+      )
+        return send(await insights(p.get("repo"), s));
+      res.statusCode = 404;
+      send({ error: "Not found" });
+    } catch (e) {
+      if (path === "/callback") return redirect("/?failed");
+      res.statusCode = 502;
+      send({ error: e.message });
+    }
+  })
+  .listen(PORT, "127.0.0.1", () => console.log(origin));

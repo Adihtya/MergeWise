@@ -1,0 +1,21 @@
+{
+  "name": "mergewise",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node --test tests.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "lucide": "^1.96.0",
+    "markdown-it": "^15.2.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3"
+  }
+}

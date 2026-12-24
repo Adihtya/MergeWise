@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>MergeWise · Discover open issues</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/icons.js"></script>
+    <script defer src="/markdown.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <a href="/" class="brand"
+          ><svg width="34" height="34" viewBox="0 0 34 34">
+            <rect width="34" height="34" rx="10" fill="#08795c" />
+            <g fill="none" stroke="white" stroke-width="2.3">
+              <path d="M11 11v12m12-12c0 8-12 3-12 12" />
+              <circle cx="11" cy="9" r="2.4" />
+              <circle cx="23" cy="9" r="2.4" />
+              <circle cx="11" cy="25" r="2.4" />
+            </g></svg
+          >MergeWise</a
+        >
+        <nav class="row">
+          <button id="discover" class="active">
+            <i data-lucide="compass"></i>Discover</button
+          ><button id="saved">
+            <i data-lucide="bookmark"></i>Saved <small id="count">0</small>
+          </button>
+        </nav>
+        <button class="right" id="theme" aria-label="Toggle color theme">
+          <i data-lucide="moon"></i></button
+        ><button class="dark" id="login">GitHub</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="hero">
+        <svg
+          id="scene"
+          viewBox="0 0 580 210"
+          preserveAspectRatio="xMaxYMax meet"
+          aria-hidden="true"
+        ></svg>
+        <h1>Find your next contribution<span>.</span></h1>
+        <p>Discover open GitHub issues that match your tech stack.</p>
+        <form id="search">
+          <i data-lucide="search"></i
+          ><input
+            id="query"
+            maxlength="100"
+            placeholder="Search issues by keyword…"
+            aria-label="Search issues"
+          /><button class="primary">Search</button>
+        </form>
+      </section>
+      <div class="layout">
+        <aside>
+          <div class="row">
+            <h2><i data-lucide="sliders-horizontal"></i>Filters</h2>
+            <button id="reset" class="right link">Reset</button>
+          </div>
+          <div class="group">
+            <strong>Tech stack</strong>
+            <div id="chips"></div>
+            <form id="add">
+              <input
+                id="tech"
+                placeholder="+ Add technology"
+                aria-label="Add technology"
+                list="languages"
+                maxlength="30"
+              /><datalist id="languages"></datalist
+              ><button aria-label="Add"><i data-lucide="plus"></i></button>
+            </form>
+            <button id="detect" class="link" hidden>Detect from GitHub</button>
+          </div>
+          <div class="group">
+            <strong>Preferences</strong
+            ><label
+              ><input type="checkbox" id="first" checked />Good first
+              issue</label
+            ><label
+              ><input type="checkbox" id="free" checked />Unassigned only</label
+            >
+          </div>
+          <div class="group">
+            <label for="type">Issue type</label
+            ><select id="type">
+              <option>All types</option>
+              <option>Bug</option>
+              <option>Feature</option>
+              <option>Documentation</option>
+            </select>
+            <label for="age">Date posted</label
+            ><select id="age">
+              <option value="0">Any time</option>
+              <option value="1">Last 24 hours</option>
+              <option value="7">Last 7 days</option>
+              <option value="30">Last 30 days</option>
+            </select>
+          </div>
+        </aside>
+        <section class="results">
+          <div class="row bar">
+            <h2 id="heading">Open issues</h2>
+            <button id="filters">
+              <i data-lucide="sliders-horizontal"></i>Filters</button
+            ><select id="sort" class="right" aria-label="Sort issues">
+              <option value="Newest">Newest first</option>
+              <option value="Updated">Recently updated</option>
+              <option value="Discussion">Fewest comments</option>
+            </select>
+          </div>
+          <div id="list" aria-live="polite"></div>
+          <button id="more" hidden>Load more</button>
+        </section>
+      </div>
+    </main>
+    <dialog>
+      <button id="close" aria-label="Close"><i data-lucide="x"></i></button>
+      <div id="detail"></div>
+    </dialog>
+    <div id="toast" hidden role="status"></div>
+  </body>
+</html>
