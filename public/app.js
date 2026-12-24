@@ -232,12 +232,36 @@ function ago(d) {
 const linkChecks = new Map();
 const issueRef = (i) => i.repo + "#" + i.number;
 function pullStatus(ref, detail = false) {
-  if (!me.user)
-    return detail ? "Sign in to check for linked pull requests." : "";
+  const prs = prLabel(ref, detail);
   const check = linkChecks.get(ref);
-  if (!check || check.pending) return "Checking linked PRs…";
+  if (!me.user || !check || check.pending) return prs;
+  const claims = check.result?.claims;
+  if (!claims)
+    return prs + (detail ? "<span>Comment check unavailable</span>" : "");
+  if (!claims.length)
+    return (
+      prs +
+      (detail ? "<span>No claim signals found in recent comments.</span>" : "")
+    );
+  const label = claims[0].active ? "Possible claim" : "Interest expressed";
+  if (!detail)
+    return (
+      prs + `<button class="claim" data-action="preview">${label} →</button>`
+    );
+  return (
+    prs +
+    `<section class="claimEvidence"><strong>${label}</strong>
+    <span>Based on the latest 20 comments within 30 days. Check the discussion before starting.</span>
+    ${claims.map((c) => `<a href="${esc(c.url)}" target="_blank" rel="noopener">@${esc(c.author)} · ${c.active ? "Indicated work" : "Expressed interest"} · ${ago(c.createdAt)} ↗</a>`).join("")}</section>`
+  );
+}
+function prLabel(ref, detail = false) {
+  if (!me.user)
+    return detail ? "Sign in to check linked PRs and comment activity." : "";
+  const check = linkChecks.get(ref);
+  if (!check || check.pending) return "Checking PRs and comments…";
   const links = check.result;
-  if (!links)
+  if (links?.count == null)
     return (
       "Linked PRs unavailable" +
       (detail && check.error ? ". " + esc(check.error) : "")

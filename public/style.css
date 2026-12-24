@@ -959,3 +959,29 @@ dialog.preview {
   display: block;
   overflow-wrap: anywhere;
 }
+.pullBadge {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.pullBadge .claim {
+  background: #efe8ff;
+  color: #603999;
+}
+.night .pullBadge .claim {
+  background: #392c53;
+  color: #dbc4ff;
+}
+.claimEvidence {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 5px;
+  width: 100%;
+}
+.claimEvidence strong {
+  color: var(--ink);
+}
+.claimEvidence span {
+  font-size: 13px;
+}

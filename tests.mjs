@@ -1,3 +1,4 @@
+import { detectClaims } from "./claims.mjs";
 import { linkedPRs, validIssue } from "./linked.mjs";
 import { githubClient, RateLimit } from "./github.mjs";
 import { detect, frameworks } from "./detect.mjs";
@@ -419,7 +420,18 @@ test("MergeWise browser checks", async (t) => {
                 },
               ],
             },
-            { count: 0, pulls: [] },
+            {
+              count: 0,
+              pulls: [],
+              claims: [
+                {
+                  author: "alex",
+                  active: true,
+                  url: "https://github.com/org/demo/issues/2#issuecomment-99",
+                  createdAt: new Date().toISOString(),
+                },
+              ],
+            },
             null,
           ],
         });
@@ -437,6 +449,18 @@ test("MergeWise browser checks", async (t) => {
         "https://github.com/org/demo/pull/7",
       );
       assert.equal(await p.locator(".pullDetail button").count(), 0);
+      await p.getByText("Comment check unavailable").waitFor();
+      await p.click("#close");
+      await p.getByRole("button", { name: /Possible claim/ }).click();
+      assert.match(
+        await p.innerText(".claimEvidence"),
+        /@alex · Indicated work/,
+      );
+      assert.equal(
+        await p.getAttribute(".claimEvidence a", "href"),
+        "https://github.com/org/demo/issues/2#issuecomment-99",
+      );
+      assert.equal(await p.evaluate(() => document.body.scrollWidth), 390);
       await p.close();
     },
   );
@@ -869,4 +893,91 @@ test("GraphQL quota errors on HTTP 200 leave REST searches available", async () 
   await assert.rejects(get("graphql", {}), RateLimit);
   await assert.rejects(get("graphql", {}), RateLimit);
   assert.ok((await get("search/issues", {})).ok);
+});
+
+function comment(body, login = "alex") {
+  return {
+    body,
+    author: { login, __typename: "User" },
+    url: "https://github.com/org/demo/issues/2#issuecomment-99",
+    createdAt: new Date().toISOString(),
+  };
+}
+test("claim commands and commitments differ from requests to participate", () => {
+  for (const text of [
+    "/claim",
+    "I’m working on this issue.",
+    "I'll take this one.",
+    "I have started working on it.",
+  ])
+    assert.equal(detectClaims([comment(text)])[0]?.active, true, text);
+  for (const text of [
+    "/assign me",
+    "Could you assign this issue to me?",
+    "Can I work on this?",
+    "I'd like to work on this if it's still available.",
+  ])
+    assert.equal(detectClaims([comment(text)])[0]?.active, false, text);
+});
+test("withdrawals apply only to the author and duplicates count once", () => {
+  const comments = [
+    comment("/claim"),
+    comment("I am working on this", "sam"),
+    comment("Please assign me", "sam"),
+    comment("I can't work on this anymore."),
+    comment("Can I take this?", "pat"),
+  ];
+  assert.deepEqual(
+    detectClaims(comments).map((c) => [c.author, c.active]),
+    [
+      ["sam", true],
+      ["pat", false],
+    ],
+  );
+  assert.deepEqual(detectClaims([comment("/claim"), comment("/unclaim")]), []);
+});
+test("ignore stale, quoted, automated, minimized and negative comments", () => {
+  const c = comment("/claim");
+  assert.deepEqual(
+    detectClaims([
+      ...[
+        "> I'm working on this\nThanks!",
+        "~~~\n/claim\n~~~",
+        "Is anyone working on this?",
+        "Please don't assign me",
+        "I won't work on this",
+        "<!-- /claim -->",
+        "Use `/claim` to volunteer",
+      ].map((text) => comment(text)),
+      { ...c, author: { __typename: "Bot", login: "app" } },
+      { ...c, author: null },
+      { ...c, isMinimized: true },
+      { ...c, createdAt: new Date(Date.now() - 31 * 86400000).toISOString() },
+      { ...c, url: "https://example.com" },
+    ]),
+    [],
+  );
+});
+test("partial GitHub errors preserve the independent PR or comment signal", async () => {
+  const issue = {
+    comments: { nodes: [comment("/claim")] },
+    closedByPullRequestsReferences: { totalCount: 0, nodes: [] },
+  };
+  const results = await linkedPRs(
+    ["org/demo#1", "org/demo#2"],
+    async (query) => {
+      assert.match(query, /comments\(last:20\)/);
+      return {
+        data: { r0: { issue }, r1: { issue } },
+        errors: [
+          { path: ["r0", "issue", "comments"] },
+          { path: ["r1", "issue", "closedByPullRequestsReferences"] },
+        ],
+      };
+    },
+  );
+  assert.deepEqual(results[0], { count: 0, pulls: [] });
+  assert.equal(results[1].count, null);
+  assert.equal(results[1].claims[0].active, true);
+  assert.equal("body" in results[1].claims[0], false);
 });
