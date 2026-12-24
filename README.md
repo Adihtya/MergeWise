@@ -64,6 +64,12 @@ Sign in and select **Low competition** in Discover, or save it in your developer
 
 The summary counts the issues loaded so far. Pending and unavailable checks stay hidden from results. Select **Retry checks** to recheck unavailable issues or **Load more** to search another page. A match can still have contributors working privately or without posting a comment.
 
+## External contributor merge rate
+
+Open **Insights** on an issue to see how many closed pull requests from outside contributors were merged. MergeWise uses up to 50 closed PRs ordered by most recent update, including closed drafts. Each PR counts once. Open PRs do not count. A percentage appears only with at least three qualifying PRs.
+
+The estimate includes human authors with GitHub associations NONE, FIRST_TIMER, FIRST_TIME_CONTRIBUTOR or CONTRIBUTOR. It excludes owners, members, collaborators, bots and unclassified authors. Association is an approximation. The sample can include repeat contributors and PRs closed as duplicates or withdrawn, so the rate cannot predict your own outcome.
+
 ## Maintainer responsiveness
 
 Choose a maximum median time for first team reply, first PR review or PR merge in Discover. Save limits in your profile to apply them to For You. Each selected metric must meet its limit with at least three observations. The summary separates insufficient samples, unavailable data and medians above your limit. Saved bookmarks remain visible.

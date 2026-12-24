@@ -1,3 +1,4 @@
+import { externalAcceptance } from "./acceptance.mjs";
 import { detectClaims } from "./claims.mjs";
 import { linkedPRs, validIssue } from "./linked.mjs";
 import { githubClient, RateLimit } from "./github.mjs";
@@ -1165,4 +1166,48 @@ test("partial GitHub errors preserve the independent PR or comment signal", asyn
   assert.equal(results[1].count, null);
   assert.equal(results[1].claims[0].active, true);
   assert.equal("body" in results[1].claims[0], false);
+});
+
+test("external merge rate excludes team, bots, unknown authors and open PRs", () => {
+  const pr = (author_association, merged_at = null) => ({
+    author_association,
+    merged_at,
+    state: "closed",
+    user: { type: "User" },
+  });
+  const prs = [
+    pr("NONE", "date"),
+    pr("FIRST_TIMER"),
+    pr("FIRST_TIME_CONTRIBUTOR", "date"),
+    pr("CONTRIBUTOR"),
+    pr("OWNER", "date"),
+    pr("MEMBER"),
+    pr("COLLABORATOR"),
+    pr(undefined),
+    pr("MANNEQUIN"),
+    { ...pr("NONE"), user: null },
+    { ...pr("NONE"), user: { type: "Bot" } },
+    { ...pr("NONE"), state: "open" },
+  ];
+  assert.deepEqual(externalAcceptance(prs), {
+    merged: 2,
+    total: 4,
+    percent: 50,
+  });
+});
+test("external acceptance uses the full eligible sample and distinguishes zero from missing data", () => {
+  const sample = (total, merged) =>
+    externalAcceptance(
+      Array.from({ length: total }, (_, i) => ({
+        state: "closed",
+        user: { type: "User" },
+        author_association: "CONTRIBUTOR",
+        merged_at: i < merged ? "date" : null,
+      })),
+    );
+  assert.deepEqual(sample(48, 37), { merged: 37, total: 48, percent: 77.1 });
+  assert.equal(sample(0, 0).percent, null);
+  assert.equal(sample(2, 2).percent, null);
+  assert.equal(sample(3, 0).percent, 0);
+  assert.equal(sample(3, 3).percent, 100);
 });

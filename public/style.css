@@ -1021,3 +1021,23 @@ dialog.preview {
   margin: 5px 0;
   color: var(--muted);
 }
+.acceptance {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  padding: 16px;
+  border-radius: 12px;
+  margin: 16px 0;
+  font-size: 14px;
+}
+.acceptance .rate {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--green);
+  margin: 4px 0;
+}
+.acceptance meter {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  accent-color: var(--green);
+}

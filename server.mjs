@@ -1,3 +1,4 @@
+import { externalAcceptance } from "./acceptance.mjs";
 import { linkedPRs, validIssue } from "./linked.mjs";
 import { githubClient, RateLimit } from "./github.mjs";
 import { detect } from "./detect.mjs";
@@ -208,6 +209,7 @@ async function insights(repo, s, selected) {
     review: stats(first.filter((x) => x !== null)),
     sample: sample.length,
     total: prs.length,
+    external: externalAcceptance(prs),
   };
 }
 const files = {

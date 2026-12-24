@@ -735,12 +735,25 @@ el("list").onclick = async (e) => {
     function metric(label, m) {
       return `<p>${label} · <b>${m.n < 3 ? "Insufficient data" : m.h < 24 ? Math.round(m.h * 10) / 10 + " hours" : Math.round(m.h / 2.4) / 10 + " days"}</b> (${m.n})</p>`;
     }
+    const { total, merged, percent } = r.external;
+    const rate = percent === null ? "Insufficient data" : percent + "%";
+    const summary = total
+      ? merged +
+        " of " +
+        total +
+        " closed PRs from outside contributors merged."
+      : "No eligible outside PRs in this sample.";
     target.innerHTML =
+      `<section class="acceptance"><strong>External contributor merge rate</strong>
+      <div class="rate">${rate}</div>
+      ${percent === null ? "" : `<meter min="0" max="100" value="${percent}" aria-label="External contributor merge rate"></meter>`}
+      <div>${summary}</div>
+      <div class="lowHelp">${percent === null ? "At least 3 outside PRs are needed. " : ""}Based on the ${r.total} most recently updated closed PRs. GitHub author associations identify likely outside contributors. Bots are excluded.</div></section>` +
       metric("Median first team reply", r.response) +
       metric("Median issue closure", r.closure) +
       metric("Median time to merge", r.merge) +
       metric("Median first team review", r.review) +
-      `<p>${r.merge.n} of ${r.total} closed pull requests merged.</p><p class="repo">Sample from the last 100 updated closed issues and PRs, plus 50 closed PRs. Replies cover ${r.reports} external issue reports. Reviews cover up to ${r.sample} recent external PRs and count formal reviews by owners, members or collaborators. Medians exclude missing events and require three observations. Closure can include unresolved reports.</p>`;
+      `<p>${r.merge.n} of ${r.total} closed pull requests merged overall.</p><p class="repo">Sample from the last 100 updated closed issues and PRs, plus 50 closed PRs. Replies cover ${r.reports} external issue reports. Reviews cover up to ${r.sample} recent external PRs and count formal reviews by owners, members or collaborators. Medians exclude missing events and require three observations. Closure can include unresolved reports.</p>`;
   } catch (e) {
     target.textContent = e.message;
   }
