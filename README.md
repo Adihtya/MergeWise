@@ -26,6 +26,12 @@ While signed in, select your username to open **Developer profile**. Choose up t
 
 The saved profile is separate from the last search. Changing filters, resetting them or running Detect from GitHub leaves your saved choices intact. Select **Use profile** in Filters to restore them. Your profile and bookmarks are stored on this MergeWise server.
 
+## For You
+
+Sign in and open **For You** to see recommendations based on your saved developer profile. If you haven't saved one yet, choose **Set up profile**. The feed uses the saved skills, issue type, date range, good first issue and assignment settings. Temporary Discover filters and keywords are excluded. Choose **Edit profile** to update the recommendations.
+
+Each page combines up to 20 results per skill. Issues matching more skills appear first, with the profile sort order breaking ties. Each card lists the matching skills. Language matches refer to the repository's primary language, and framework matches come from the issue title or body. Loading another page merges repeated issues and their matching skills without moving earlier cards. With no skills selected, the feed applies only contribution preferences and sorting.
+
 ## Discovery and insights
 
 - Select up to five technologies. Common languages match the repository language, while frameworks and custom terms search issue titles and descriptions. Results combine any selected technology with the keyword and active filters. Defaults require the good first issue label and no assignee. Reset clears all filters.

@@ -105,6 +105,7 @@ test("MergeWise browser checks", async (t) => {
       await p.getByText(/No matches/).waitFor();
       await p.click("#login");
       await p.getByText(/needs setup/).waitFor();
+      assert.equal(await p.isVisible("#forYou"), false);
       assert.deepEqual(errors, []);
       await p.close();
     });
@@ -202,6 +203,112 @@ test("MergeWise browser checks", async (t) => {
       assert.equal(await p.inputValue("#age"), "7");
       await p.close();
     });
+  for (const width of [390, 1280])
+    await t.test("For You " + width, async () => {
+      const p = await b.newPage({ viewport: { width, height: 800 } });
+      p.setDefaultTimeout(4000);
+      let data = {
+        tech: ["Go"],
+        saved: [],
+        prefs: { type: "All types", age: "0", sort: "Newest", q: "docs" },
+        developer: {
+          tech: ["Python", "Django"],
+          type: "Bug",
+          age: "7",
+          sort: "Discussion",
+          first: true,
+          free: true,
+        },
+      };
+      let query;
+      await p.route("**/me", (r) =>
+        r.fulfill({
+          json: { user: { login: "example", id: 56 }, profile: data },
+        }),
+      );
+      await p.route("**/profile", (r) => {
+        data = r.request().postDataJSON();
+        return r.fulfill({ json: {} });
+      });
+      await p.route("**/detect", (r) => r.fulfill({ json: ["Django"] }));
+      await p.route("https://avatars.githubusercontent.com/**", (r) =>
+        r.abort(),
+      );
+      await p.route("**/search?*", (r) => {
+        query = new URL(r.request().url()).searchParams;
+        const issue = (number, ...matches) => ({
+          repo: "org/project",
+          title: "Issue " + number,
+          number,
+          matches,
+          labels: ["bug"],
+          date: new Date().toISOString(),
+          comments: 0,
+          url: "https://github.com/org/project/issues/" + number,
+        });
+        const more = query.get("page") === "1";
+        return r.fulfill({
+          json: {
+            more,
+            items: query.has("q")
+              ? []
+              : more
+                ? [
+                    issue(1, "Python"),
+                    issue(2, "Python", "Django"),
+                    issue(3, "Django"),
+                  ]
+                : [issue(1, "Django"), issue(4, "Python")],
+          },
+        });
+      });
+      await p.goto(host);
+      await p.getByText(/No matches/).waitFor();
+      await p.click("#forYou");
+      await p.waitForSelector(".reason");
+      assert.deepEqual(query.getAll("tech"), ["Python", "Django"]);
+      assert.equal(query.has("q"), false);
+      for (const [k, v] of Object.entries({
+        type: "Bug",
+        age: "7",
+        sort: "Discussion",
+        first: "1",
+        free: "1",
+      }))
+        assert.equal(query.get(k), v);
+      assert.equal(await p.evaluate(() => document.body.scrollWidth), width);
+      assert.deepEqual(await p.locator(".title").allTextContents(), [
+        "Issue 2",
+        "Issue 1",
+        "Issue 3",
+      ]);
+      await p.click("#more");
+      await p.getByText("Issue 4", { exact: true }).waitFor();
+      assert.equal(await p.locator("article").count(), 4);
+      assert.match(
+        await p.locator(".reason").nth(1).innerText(),
+        /Python · Django/,
+      );
+      await p.locator('[data-action="save"]').first().click();
+      await p.click("#saved");
+      await p.getByText("Issue 2", { exact: true }).waitFor();
+      await p.click("#discover");
+      await p.getByText(/No matches/).waitFor();
+      assert.equal(query.get("q"), "docs");
+      assert.deepEqual(query.getAll("tech"), ["Go"]);
+      assert.equal(data.developer.type, "Bug");
+      await p.click("#forYou");
+      await p.click("#editFeed");
+      await p.uncheck("#edit-free");
+      await Promise.all([
+        p.waitForResponse("**/search?*"),
+        p.click("#saveEdit"),
+      ]);
+      await p.waitForSelector(".reason");
+      assert.equal(query.has("free"), false);
+      assert.equal(await p.innerText("#heading"), "For You");
+      await p.close();
+    });
   await t.test(
     "simulated account detection, profile sync and sign out",
     async () => {
@@ -229,7 +336,9 @@ test("MergeWise browser checks", async (t) => {
       await p.goto(host);
       await p.getByText(/No matches/).waitFor();
       assert.equal(await p.locator("#chips .on").count(), 2);
-      await p.click("#login");
+      await p.click("#forYou");
+      await p.getByText("Set up profile").waitFor();
+      await p.click("#editFeed");
       await p.click("#out");
       await p.getByText("Sign in with GitHub").waitFor();
       assert.deepEqual(data.tech, ["Python", "Django"]);

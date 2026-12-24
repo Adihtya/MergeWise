@@ -24,8 +24,10 @@
           >MergeWise</a
         >
         <nav class="row">
-          <button id="discover" class="active">
+          <button id="discover" class="active" aria-current="page">
             <i data-lucide="compass"></i>Discover</button
+          ><button id="forYou" hidden>
+            <i data-lucide="sparkles"></i>For You</button
           ><button id="saved">
             <i data-lucide="bookmark"></i>Saved <small id="count">0</small>
           </button>
@@ -104,6 +106,11 @@
             </select>
           </div>
         </aside>
+        <section id="feedProfile" hidden>
+          <h2><i data-lucide="sliders-horizontal"></i>Your preferences</h2>
+          <div id="criteria"></div>
+          <button class="link" id="editFeed">Edit profile</button>
+        </section>
         <section class="results">
           <div class="row bar">
             <h2 id="heading">Open issues</h2>

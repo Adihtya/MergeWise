@@ -60,7 +60,7 @@ el("languages").innerHTML = [
   .join("");
 let me = {},
   profile = { tech: [], saved: [] },
-  saved = false,
+  current = "discover",
   items = [],
   page = 1,
   request = 0,
@@ -165,29 +165,45 @@ function ago(d) {
 }
 function render() {
   el("count").textContent = profile.saved.length;
-  const data = saved ? profile.saved : items;
+  const data = current === "saved" ? profile.saved : items;
   el("list").innerHTML =
     data
       .map((i, k) => {
         const marked = profile.saved.some((j) => j.url === i.url);
-        const tags = [...new Set([...i.matches, ...i.labels])].slice(0, 5);
+        const personal = current === "forYou";
+        const tags = [
+          ...new Set(personal ? i.labels : [...i.matches, ...i.labels]),
+        ].slice(0, 5);
+        const reason =
+          personal && i.matches.length
+            ? `<div class="reason">${icon("sparkles")} Matches ${esc(i.matches.join(" · "))}</div>`
+            : "";
         return `<article data-index="${k}"><div class="repo row"><img alt="" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} &nbsp; #${i.number}</span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}">${icon("bookmark")}</button></div>
- <button class="title" data-action="preview">${esc(i.title)}</button><div class="tags">${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
+ <button class="title" data-action="preview">${esc(i.title)}</button>${reason}<div class="tags">${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
  <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener">GitHub ${icon("arrow-up-right")}</a></div></article>`;
       })
       .join("") ||
-    `<div class="message">${saved ? "Bookmark an issue in Discover to see it here." : "No matches. Try fewer filters or a broader keyword."}</div>`;
+    `<div class="message">${current === "saved" ? "Bookmark an issue to see it here." : current === "forYou" ? "No open issues match your profile. Try a wider date range or fewer preferences." : "No matches. Try fewer filters or a broader keyword."}</div>`;
   icons();
 }
 async function load(next = false, alreadySaved = false) {
   const n = ++request;
-  const p = params();
-  profile.prefs = Object.fromEntries(p);
-  persist(alreadySaved);
+
   el("more").hidden = true;
-  if (saved) {
+  if (current === "saved") {
     render();
     return;
+  }
+  if (current === "forYou" && !profile.developer) {
+    items = [];
+    el("list").innerHTML =
+      '<div class="message">Your recommendations will appear here once you save your profile.</div>';
+    return;
+  }
+  const p = current === "forYou" ? feedParams(profile.developer) : params();
+  if (current === "discover") {
+    profile.prefs = Object.fromEntries(p);
+    persist(alreadySaved);
   }
   if (!next) {
     el("more").disabled = false;
@@ -206,9 +222,23 @@ async function load(next = false, alreadySaved = false) {
     const r = await api("search?" + p);
     if (request !== n) return;
     if (next) page++;
-    items = [
-      ...new Map([...items, ...r.items].map((i) => [i.url, i])).values(),
-    ];
+    const known = new Map(items.map((i) => [i.url, i]));
+    const fresh = [];
+    for (const issue of r.items) {
+      const previous = known.get(issue.url);
+      if (previous) {
+        previous.matches = [
+          ...new Set([...previous.matches, ...issue.matches]),
+        ];
+      } else {
+        known.set(issue.url, issue);
+        fresh.push(issue);
+      }
+    }
+    // Stable sorting preserves the user's preferred order for equal matches.
+    if (current === "forYou")
+      fresh.sort((a, b) => b.matches.length - a.matches.length);
+    items.push(...fresh);
     render();
     el("more").hidden = !r.more;
     if (r.partial) notify("GitHub returned partial results.");
@@ -229,18 +259,55 @@ async function load(next = false, alreadySaved = false) {
     }
   }
 }
-function view(v, alreadySaved = false) {
-  saved = v;
-  el("saved").classList.toggle("active", v);
-  el("discover").classList.toggle("active", !v);
-  for (const x of ["aside", "#hero", "#sort", "#filters"]) $(x).hidden = v;
-  $(".layout").style.display = v ? "block" : "";
-  $(".layout").style.marginTop = v ? "30px" : "";
-  el("heading").textContent = v ? "Saved issues" : "Open issues";
+function feedParams(d) {
+  const p = new URLSearchParams();
+  for (const key of checks) if (d[key]) p.set(key, "1");
+  for (const key of choices) p.set(key, d[key]);
+  for (const skill of d.tech) p.append("tech", skill);
+  return p;
+}
+
+function showCriteria(d) {
+  const filters = d
+    ? [
+        ...(d.first ? ["Good first issue"] : []),
+        ...(d.free ? ["Unassigned only"] : []),
+        ...choices.map(
+          (key) =>
+            [...el(key).options].find((o) => o.value === d[key])?.textContent,
+        ),
+      ]
+    : [];
+  el("criteria").innerHTML = d
+    ? `<div class="tags">${d.tech.map((t) => `<span class="tag match">${esc(t)}</span>`).join("") || "All technologies"}</div>
+    <ul>${filters.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+    ${d.tech.length > 1 ? "<p>Each page puts issues matching more skills first. Your sort order breaks ties.</p>" : ""}`
+    : "<p>Save your skills and contribution preferences to start receiving recommendations.</p>";
+  el("editFeed").textContent = d ? "Edit profile" : "Set up profile";
+}
+function view(tab, alreadySaved = false) {
+  current = tab;
+  for (const id of ["discover", "forYou", "saved"]) {
+    el(id).classList.toggle("active", id === tab);
+    if (id === tab) el(id).setAttribute("aria-current", "page");
+    else el(id).removeAttribute("aria-current");
+  }
+  for (const x of ["aside", "#hero", "#sort", "#filters"])
+    $(x).hidden = tab !== "discover";
+  el("feedProfile").hidden = tab !== "forYou";
+  if (tab === "forYou") showCriteria(profile.developer);
+  $(".layout").style.display = tab === "saved" ? "block" : "";
+  $(".layout").style.marginTop = tab !== "discover" ? "30px" : "";
+  el("heading").textContent = {
+    saved: "Saved issues",
+    forYou: "For You",
+    discover: "Open issues",
+  }[tab];
   load(false, alreadySaved);
 }
-el("saved").onclick = () => view(true);
-el("discover").onclick = () => view(false);
+for (const id of ["discover", "forYou", "saved"])
+  el(id).onclick = () => view(id);
+el("editFeed").onclick = editProfile;
 el("filters").onclick = () => $("aside").classList.toggle("show");
 el("search").onsubmit = (e) => {
   e.preventDefault();
@@ -260,7 +327,7 @@ el("more").onclick = () => load(true);
 el("list").onclick = async (e) => {
   const action = e.target.closest("button")?.dataset.action;
   if (!action) return;
-  const i = (saved ? profile.saved : items)[
+  const i = (current === "saved" ? profile.saved : items)[
     e.target.closest("article").dataset.index
   ];
   if (action === "save") {
@@ -341,7 +408,8 @@ async function detect() {
       return notify("No technologies found in public non-fork repositories.");
     profile.tech = a;
     chips();
-    view(false);
+    if (current === "discover") load();
+    else persist();
     notify("Updated tech stack from public repositories.");
   } catch (e) {
     notify(e.message);
@@ -358,7 +426,11 @@ function applyProfile(defaults, alreadySaved = false) {
   for (const key of checks) el(key).checked = defaults[key];
   for (const key of choices) el(key).value = defaults[key];
   chips();
-  view(false, alreadySaved);
+  if (current === "forYou") {
+    profile.prefs = Object.fromEntries(params());
+    persist(alreadySaved);
+    view("forYou");
+  } else view("discover", alreadySaved);
 }
 el("useProfile").onclick = () => applyProfile(profile.developer);
 
@@ -521,6 +593,7 @@ async function init() {
     notify("GitHub sign-in failed or was cancelled.");
     history.replaceState(null, "", "/");
   }
+  el("forYou").hidden = !me.user;
   el("detect").hidden = !me.user;
   profile =
     me.profile ||
