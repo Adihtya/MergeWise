@@ -1,3 +1,4 @@
+import { linkedPRs, validIssue } from "./linked.mjs";
 import { githubClient, RateLimit } from "./github.mjs";
 import { detect, frameworks } from "./detect.mjs";
 import { test } from "node:test";
@@ -364,6 +365,82 @@ test("MergeWise browser checks", async (t) => {
     },
   );
   await t.test(
+    "linked PRs distinguish drafts, no links and unavailable checks",
+    async () => {
+      const p = await b.newPage({ viewport: { width: 390, height: 800 } });
+      p.setDefaultTimeout(4000);
+      await p.route("**/me", (r) =>
+        r.fulfill({
+          json: {
+            user: { login: "demo", id: 15 },
+            profile: {
+              prefs: { q: "", type: "All types", age: "0", sort: "Newest" },
+              saved: [],
+              tech: [],
+            },
+          },
+        }),
+      );
+      await p.route("https://avatars.githubusercontent.com/**", (r) =>
+        r.abort(),
+      );
+      await p.route("**/search?*", (r) =>
+        r.fulfill({
+          json: {
+            items: [1, 2, 3].map((number) => ({
+              number,
+              repo: "org/demo",
+              url: "https://github.com/org/demo/issues/" + number,
+              title: "Example " + number,
+              labels: [],
+              matches: [],
+              date: new Date().toISOString(),
+              comments: 0,
+            })),
+          },
+        }),
+      );
+      await p.route("**/linked", (r) => {
+        assert.deepEqual(r.request().postDataJSON(), [
+          "org/demo#1",
+          "org/demo#2",
+          "org/demo#3",
+        ]);
+        return r.fulfill({
+          json: [
+            {
+              count: 1,
+              pulls: [
+                {
+                  number: 7,
+                  title: "Fix <button>",
+                  url: "https://github.com/org/demo/pull/7",
+                  isDraft: true,
+                },
+              ],
+            },
+            { count: 0, pulls: [] },
+            null,
+          ],
+        });
+      });
+      await p.goto(host);
+      await p.getByText("No open linked PRs").waitFor();
+      await p.getByText("Linked PRs unavailable").waitFor();
+      await p.click(".hasPull");
+      assert.equal(
+        await p.innerText(".pullDetail a"),
+        "#7 · Draft · Fix <button>",
+      );
+      assert.equal(
+        await p.getAttribute(".pullDetail a", "href"),
+        "https://github.com/org/demo/pull/7",
+      );
+      assert.equal(await p.locator(".pullDetail button").count(), 0);
+      await p.close();
+    },
+  );
+  await t.test(
     "simulated account detection, profile sync and sign out",
     async () => {
       const p = await b.newPage();
@@ -433,6 +510,8 @@ test("GitHub login, state validation, session and logout", async (t) => {
           return Response.json({items:[],total_count:0});
         return Response.json({message:"secondary rate limit"},{status:429,headers:{"retry-after":"90"}});
       }
+      if(url==="https://api.github.com/graphql" && options.method==="POST" && options.headers.Authorization==="Bearer fake-token" && JSON.parse(options.body).query.includes("includeClosedPrs:false"))
+        return Response.json({data:{r0:{issue:{closedByPullRequestsReferences:{totalCount:0,nodes:[]}}}}});
       throw Error("Unexpected GitHub request");
     };
   `;
@@ -509,6 +588,23 @@ test("GitHub login, state validation, session and logout", async (t) => {
       assert.ok(Number(blocked.headers.get("retry-after")) > 0);
       assert.equal((await blocked.json()).retryAt, partial.retryAt);
       assert.equal((await get("/search?tech=Python")).status, 200);
+    },
+  );
+  await t.test(
+    "PR checks require authentication and bounded issue references",
+    async () => {
+      const check = (refs, cookie = active) =>
+        fetch(origin + "/linked", {
+          method: "POST",
+          headers: { cookie, origin },
+          body: JSON.stringify(refs),
+        });
+      assert.equal((await check(["org/demo#1"], "")).status, 401);
+      assert.equal((await check(["org/demo#0"])).status, 400);
+      assert.equal((await check(Array(41).fill("org/demo#1"))).status, 400);
+      assert.deepEqual(await (await check(["org/demo#1"])).json(), [
+        { count: 0, pulls: [] },
+      ]);
     },
   );
   const me = async () => (await get("/me", active)).json();
@@ -727,4 +823,50 @@ test("detection propagates throttling instead of caching a partial stack", async
     }),
     RateLimit,
   );
+});
+
+test("PR batches preserve partial errors without marking unchecked issues clear", async () => {
+  assert.equal(validIssue("org/name#1}"), false);
+  const pr = {
+    state: "OPEN",
+    url: "https://github.com/org/repo/pull/7",
+    number: 7,
+    title: "Fix",
+    isDraft: true,
+  };
+  const entry = (nodes) => ({
+    issue: {
+      closedByPullRequestsReferences: { totalCount: nodes.length, nodes },
+    },
+  });
+  const result = await linkedPRs(
+    [1, 2, 3, 4].map((i) => "org/repo#" + i),
+    async () => ({
+      data: {
+        r0: entry([pr]),
+        r1: entry([]),
+        r2: entry([]),
+        r3: entry([{ ...pr, url: "https://example.org" }]),
+      },
+      errors: [{ path: ["r2", "issue"] }],
+    }),
+  );
+  assert.deepEqual(result, [
+    { count: 1, pulls: [pr] },
+    { count: 0, pulls: [] },
+    null,
+    null,
+  ]);
+});
+test("GraphQL quota errors on HTTP 200 leave REST searches available", async () => {
+  const get = githubClient(async (url) =>
+    Response.json(
+      url.endsWith("graphql")
+        ? { errors: [{ type: "RATE_LIMITED" }] }
+        : { ok: true },
+    ),
+  );
+  await assert.rejects(get("graphql", {}), RateLimit);
+  await assert.rejects(get("graphql", {}), RateLimit);
+  assert.ok((await get("search/issues", {})).ok);
 });

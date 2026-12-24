@@ -46,6 +46,12 @@ Each page combines up to 20 results per skill. Issues matching more skills appea
 - Closure uses non-PR entries among the 100 most recently updated closed issues and PRs. Merge time uses merged entries among 50 recently updated closed PRs. Open work is excluded. A closed issue may have been declined.
 - First replies and formal reviews sample up to five external reports and five external PRs from those sets. Only the first 100 comments or reviews per item are examined. Team membership is approximated from GitHub owner, member and collaborator associations. Missing responses are excluded. Fewer than three observations yield insufficient data. Historical medians cannot predict a particular review.
 
+## Linked pull requests
+
+Signed-in users see open linked pull requests in Discover, For You and Saved. Select the count to preview up to five PR titles and GitHub links, including drafts. MergeWise checks GitHub’s GraphQL `closedByPullRequestsReferences` field for manual links and closing references. Ordinary mentions and closed PRs are excluded.
+
+Checks run after search in batches of up to 40 issues, with a two-minute cache. Failed checks display **Linked PRs unavailable**. An issue with no open linked PRs may still have someone working on it. Check discussion on GitHub before starting work.
+
 ## GitHub rate limits
 
 MergeWise queues GitHub REST requests per account. Guests share a queue. When a primary quota runs out, the affected resource waits for GitHub’s reset time. Secondary limits pause requests for the whole account. MergeWise respects Retry-After and otherwise starts with a one-minute wait, doubling it on repeated secondary limits up to 15 minutes.

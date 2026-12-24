@@ -1,3 +1,4 @@
+import { linkedPRs, validIssue } from "./linked.mjs";
 import { githubClient, RateLimit } from "./github.mjs";
 import { detect } from "./detect.mjs";
 import http from "node:http";
@@ -296,6 +297,37 @@ http
         if (path === "/logout") {
           sessions.delete(sid);
           return send({});
+        }
+        if (path === "/linked") {
+          if (!s.user) {
+            res.statusCode = 401;
+            return send({ error: "Sign in to check pull requests." });
+          }
+          let body = "";
+          for await (const chunk of req) {
+            body += chunk;
+            if (body.length > 12000) {
+              res.statusCode = 413;
+              return send({ error: "Too many issues." });
+            }
+          }
+          const refs = JSON.parse(body);
+          if (
+            !Array.isArray(refs) ||
+            !refs.length ||
+            refs.length > 40 ||
+            !refs.every(validIssue)
+          ) {
+            res.statusCode = 400;
+            return send({ error: "Invalid issue references." });
+          }
+          return send(
+            await cached(s.user.id + "/linked/" + refs.join(","), 120000, () =>
+              linkedPRs(refs, (query) =>
+                requestGitHub("graphql", s, undefined, query),
+              ),
+            ),
+          );
         }
         if (path === "/profile") {
           const fail = (status, error) => {

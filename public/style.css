@@ -923,3 +923,39 @@ dialog.preview {
   cursor: wait;
   color: var(--muted);
 }
+.pullBadge,
+.pullDetail {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+}
+.pullBadge button {
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: #fff1cd;
+  color: #784509;
+}
+.night .pullBadge button {
+  background: #49351d;
+  color: #ffda91;
+}
+.pullBadge button:hover {
+  text-decoration: underline;
+}
+.pullDetail {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  background: var(--soft);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.pullDetail a {
+  color: var(--green);
+  display: block;
+  overflow-wrap: anywhere;
+}

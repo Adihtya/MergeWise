@@ -229,9 +229,66 @@ function ago(d) {
         ? Math.floor(m / 60) + "h ago"
         : Math.floor(m / 1440) + "d ago";
 }
+const linkChecks = new Map();
+const issueRef = (i) => i.repo + "#" + i.number;
+function pullStatus(ref, detail = false) {
+  if (!me.user)
+    return detail ? "Sign in to check for linked pull requests." : "";
+  const check = linkChecks.get(ref);
+  if (!check || check.pending) return "Checking linked PRs…";
+  const links = check.result;
+  if (!links)
+    return (
+      "Linked PRs unavailable" +
+      (detail && check.error ? ". " + esc(check.error) : "")
+    );
+  if (!links.count) return "No open linked PRs";
+  const label =
+    links.count + " open linked PR" + (links.count === 1 ? "" : "s");
+  if (!detail)
+    return `<button class="hasPull" data-action="preview">${label} →</button>`;
+  return `<strong>${label}</strong>${links.pulls.map((pr) => `<a target="_blank" rel="noopener" href="${esc(pr.url)}">#${pr.number} · ${pr.isDraft ? "Draft · " : ""}${esc(pr.title)}</a>`).join("")}${links.count > links.pulls.length ? "Showing the first five. See GitHub for all links." : ""}`;
+}
+function checkLinks(data) {
+  if (!me.user) return;
+  const now = Date.now();
+  for (const [ref, c] of linkChecks) if (c.until <= now) linkChecks.delete(ref);
+  const refs = [...new Set(data.map(issueRef))].filter(
+    (ref) => !linkChecks.has(ref),
+  );
+  for (let start = 0; start < refs.length; start += 40) {
+    const batch = refs.slice(start, start + 40);
+    for (const ref of batch)
+      linkChecks.set(ref, { pending: true, until: Infinity });
+    const finish = (results, error) => {
+      batch.forEach((ref, index) => {
+        const result = results[index];
+        linkChecks.set(ref, {
+          result,
+          error,
+          until: Date.now() + (result ? 120000 : 30000),
+        });
+      });
+      for (const node of document.querySelectorAll("[data-pull-ref]")) {
+        const ref = node.dataset.pullRef;
+        if (batch.includes(ref))
+          node.innerHTML = pullStatus(
+            ref,
+            node.classList.contains("pullDetail"),
+          );
+      }
+    };
+    api("linked", batch).then(
+      (results) => finish(results),
+      (e) => finish([], e.message),
+    );
+  }
+}
+
 function render() {
   el("count").textContent = profile.saved.length;
   const data = current === "saved" ? profile.saved : items;
+  checkLinks(data);
   el("list").innerHTML =
     data
       .map((i, k) => {
@@ -245,7 +302,7 @@ function render() {
             ? `<div class="reason">${icon("sparkles")} Matches ${esc(i.matches.join(" · "))}</div>`
             : "";
         return `<article data-index="${k}"><div class="repo row"><img alt="" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} &nbsp; #${i.number}</span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}">${icon("bookmark")}</button></div>
- <button class="title" data-action="preview">${esc(i.title)}</button>${reason}<div class="tags">${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
+ <button class="title" data-action="preview">${esc(i.title)}</button>${reason}<div class="tags">${me.user ? `<span class="pullBadge" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i))}</span>` : ""}${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
  <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener">GitHub ${icon("arrow-up-right")}</a></div></article>`;
       })
       .join("") ||
@@ -453,9 +510,11 @@ el("list").onclick = async (e) => {
     return;
   }
   if (action === "preview") {
+    checkLinks([i]);
     popup(
       `<div class="preview-head">${icon("circle-dot")} ${esc(i.repo)} #${i.number}</div>
     <section class="reader" tabindex="0"><h2 id="issueTitle">${esc(i.title).replace(/`([^`]+)`/g, "<code>$1</code>")}</h2>
+    <div class="pullDetail" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i), true)}</div>
     <div class="markdown">${md.render(i.body || "No description provided.")}</div>
     ${i.body?.length >= 6000 ? "<p>Preview limited to 6,000 characters. Continue on GitHub.</p>" : ""}</section>
     <footer><a class="primary" href="${esc(i.url)}" target="_blank" rel="noopener">Open on GitHub ${icon("arrow-up-right")}</a></footer>`,

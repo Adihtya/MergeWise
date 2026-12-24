@@ -12,7 +12,8 @@ export function githubClient(fetcher = fetch, now = Date.now) {
     for (const [id, a] of accounts)
       if (
         !a.pending &&
-        Math.max(a.core, a.search, a.all, a.lastFailure) + 3600000 < now()
+        Math.max(a.core, a.search, a.graphql, a.all, a.lastFailure) + 3600000 <
+          now()
       )
         accounts.delete(id);
   }, 60000);
@@ -22,12 +23,19 @@ export function githubClient(fetcher = fetch, now = Date.now) {
     path,
     s,
     signal = AbortSignal.timeout(18000),
+    query,
   ) {
     const id = s.user?.id ?? 0;
-    const resource = path.startsWith("search/") ? "search" : "core";
+    const resource =
+      path === "graphql"
+        ? "graphql"
+        : path.startsWith("search/")
+          ? "search"
+          : "core";
     if (!accounts.has(id))
       accounts.set(id, {
         core: 0,
+        graphql: 0,
         search: 0,
         all: 0,
         lastFailure: 0,
@@ -49,7 +57,9 @@ export function githubClient(fetcher = fetch, now = Date.now) {
       if (until > now()) throw new RateLimit(until);
       signal.throwIfAborted();
       const r = await fetcher("https://api.github.com/" + path, {
+        ...(query ? { method: "POST", body: JSON.stringify({ query }) } : {}),
         headers: {
+          ...(query ? { "Content-Type": "application/json" } : {}),
           "User-Agent": "MergeWise",
           ...(s.token ? { Authorization: "Bearer " + s.token } : {}),
         },
@@ -61,8 +71,16 @@ export function githubClient(fetcher = fetch, now = Date.now) {
       const time = now();
       if (exhausted) a[resource] = reset > time ? reset + 1000 : time + 60000;
       if (r.ok) {
+        const body = await r.json();
+        if (
+          resource === "graphql" &&
+          body.errors?.some((e) => e.type === "RATE_LIMITED")
+        ) {
+          a.graphql = reset > time ? reset + 1000 : time + 60000;
+          throw new RateLimit(a.graphql);
+        }
         a.delay = 0;
-        return await r.json();
+        return body;
       }
       if (r.status === 403 || r.status === 429) {
         const message = (await r.json().catch(() => null))?.message || "";
