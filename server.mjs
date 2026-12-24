@@ -9,10 +9,15 @@ const {
   PORT = 4173,
 } = process.env;
 const origin = process.env.APP_URL || "http://localhost:" + PORT;
-const db = new DatabaseSync("mergewise.sqlite");
+const db = new DatabaseSync(process.env.MERGEWISE_DB || "mergewise.sqlite");
 db.exec(
   "CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY,data TEXT)",
 );
+function readProfile(id) {
+  return JSON.parse(
+    db.prepare("SELECT data FROM profiles WHERE id=?").get(id)?.data || "null",
+  );
+}
 const sessions = new Map(),
   cache = new Map();
 const key = () => randomBytes(32).toString("hex");
@@ -300,31 +305,65 @@ http
           sessions.delete(sid);
           return send({});
         }
-        if (path === "/profile" && s.user) {
+        if (path === "/profile") {
+          const fail = (status, error) => {
+            res.statusCode = status;
+            send({ error });
+          };
+          if (!s.user) return fail(401, "Sign in again to sync.");
           let data = "";
+          req.setEncoding("utf8");
           for await (const c of req) {
             data += c;
-            if (data.length > 2000000) throw Error("Profile too large");
+            if (data.length > 2000000) return fail(413, "Profile too large");
           }
-          JSON.parse(data);
+          const change = JSON.parse(data);
+          if (change.account !== s.user.id)
+            return fail(409, "Account changed. Reload MergeWise.");
+          // No awaits between reading and updating the latest SQLite record.
+          const profile = readProfile(s.user.id) || { tech: [], saved: [] };
+          if (change.action === "bookmark") {
+            const { url, issue } = change;
+            if (typeof url !== "string" || (issue && issue.url !== url))
+              return fail(400, "Invalid bookmark.");
+            profile.saved = profile.saved.filter((i) => i.url !== url);
+            if (issue) profile.saved.unshift(issue);
+          } else if (
+            change.action === "search" ||
+            change.action === "developer"
+          ) {
+            if (!Array.isArray(change.tech) || !change.prefs)
+              return fail(400, "Invalid preferences.");
+            if (change.action === "developer") {
+              if (
+                JSON.stringify(change.previous) !==
+                JSON.stringify(profile.developer ?? null)
+              )
+                return fail(
+                  409,
+                  "Profile changed elsewhere. Reload before editing again.",
+                );
+              profile.developer = change.developer;
+            }
+            profile.tech = change.tech;
+            profile.prefs = change.prefs;
+          } else return fail(400, "Reload MergeWise to update your profile.");
+          const result = JSON.stringify(profile);
+          if (result.length > 2000000) return fail(413, "Profile too large");
           db.prepare("INSERT OR REPLACE INTO profiles VALUES (?,?)").run(
             s.user.id,
-            data,
+            result,
           );
-          return send({});
+          return send(
+            change.action === "search" ? {} : { saved: profile.saved },
+          );
         }
       }
       if (path === "/me")
         return send({
           enabled: !!(id && secret),
           user: s.user,
-          profile: s.user
-            ? JSON.parse(
-                db
-                  .prepare("SELECT data FROM profiles WHERE id=?")
-                  .get(s.user.id)?.data || "null",
-              )
-            : null,
+          profile: s.user ? readProfile(s.user.id) : null,
         });
       if (path === "/detect" && s.user) {
         const stack = await cached(s.user.id + "/detect", 1800000, async () => {

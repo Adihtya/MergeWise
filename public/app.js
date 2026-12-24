@@ -93,17 +93,76 @@ async function api(path, data) {
   if (!r.ok) throw Error(json.error || "Request failed");
   return json;
 }
-function persist(alreadySaved = false) {
-  const body = JSON.stringify(profile);
+let lastSearch,
+  refreshing = false,
+  editing = false;
+function write(change) {
+  const body = structuredClone({ ...change, account: me.user.id });
+  const pending = sync.then(() => api("profile", body));
+  sync = pending.catch(() => {});
+  return pending;
+}
+function cacheProfile() {
   try {
-    localStorage.setItem("mw" + (me.user?.id || ""), body);
+    localStorage.setItem("mw" + (me.user?.id || ""), JSON.stringify(profile));
   } catch {
     notify("Browser storage unavailable");
   }
-  if (me.user && !alreadySaved)
-    sync = sync
-      .then(() => api("profile", JSON.parse(body)))
-      .catch((e) => notify("Sync failed: " + e.message));
+}
+function searchState() {
+  return JSON.stringify([
+    profile.tech,
+    ...["first", "free", "type", "age", "sort", "q"].map(
+      (k) => profile.prefs?.[k],
+    ),
+  ]);
+}
+function persist(alreadySaved = false) {
+  cacheProfile();
+  const state = searchState();
+  if (!me.user || state === lastSearch) return;
+  lastSearch = state;
+  if (!alreadySaved)
+    write({ action: "search", tech: profile.tech, prefs: profile.prefs }).catch(
+      (e) => {
+        if (lastSearch === state) lastSearch = undefined;
+        notify("Sync failed: " + e.message);
+      },
+    );
+}
+async function refreshAccount() {
+  if (!me.user || document.hidden || refreshing || editing || dialog.open)
+    return;
+  refreshing = true;
+  try {
+    await sync;
+    const before = sync;
+    const remote = await api("me");
+    if (before !== sync || editing || dialog.open) return;
+    if (remote.user?.id !== me.user.id) {
+      location.reload();
+      return;
+    }
+    const next = remote.profile;
+    if (!next) return;
+    const changed =
+      JSON.stringify(next.developer) !== JSON.stringify(profile.developer);
+    const bookmarks =
+      JSON.stringify(next.saved) !== JSON.stringify(profile.saved);
+    if (!changed && !bookmarks) return;
+    profile.saved = next.saved;
+    profile.developer = next.developer;
+    el("useProfile").hidden = !profile.developer;
+    el("count").textContent = profile.saved.length;
+    cacheProfile();
+    if (changed && current === "forYou") view("forYou");
+    else if (current === "saved" || el("list").querySelector("article"))
+      render();
+  } catch {
+    // Keep the current view during temporary network failures. Retry on focus or next poll.
+  } finally {
+    refreshing = false;
+  }
 }
 function chips() {
   el("chips").innerHTML = [
@@ -332,10 +391,27 @@ el("list").onclick = async (e) => {
   ];
   if (action === "save") {
     const idx = profile.saved.findIndex((j) => j.url === i.url);
-    if (idx < 0) profile.saved.unshift(i);
+    if (me.user) {
+      const button = e.target.closest("button");
+      button.disabled = true;
+      try {
+        const result = await write({
+          action: "bookmark",
+          url: i.url,
+          issue: idx < 0 ? i : null,
+        });
+        profile.saved = result.saved;
+      } catch (error) {
+        notify("Sync failed: " + error.message);
+        return;
+      } finally {
+        button.disabled = false;
+      }
+    } else if (idx < 0) profile.saved.unshift(i);
     else profile.saved.splice(idx, 1);
-    persist();
-    render();
+    cacheProfile();
+    el("count").textContent = profile.saved.length;
+    if (current === "saved" || el("list").querySelector("article")) render();
     notify(idx < 0 ? "Issue saved" : "Bookmark removed");
     return;
   }
@@ -409,7 +485,10 @@ async function detect() {
     profile.tech = a;
     chips();
     if (current === "discover") load();
-    else persist();
+    else {
+      profile.prefs = Object.fromEntries(params());
+      persist();
+    }
     notify("Updated tech stack from public repositories.");
   } catch (e) {
     notify(e.message);
@@ -435,6 +514,7 @@ function applyProfile(defaults, alreadySaved = false) {
 el("useProfile").onclick = () => applyProfile(profile.developer);
 
 async function editProfile() {
+  const previous = profile.developer ?? null;
   const initial = profile.developer || {
     tech: profile.tech,
     ...Object.fromEntries(checks.map((k) => [k, el(k).checked])),
@@ -542,13 +622,15 @@ async function editProfile() {
     el("close").disabled = true;
     dialog.oncancel = (e) => e.preventDefault();
     try {
-      await sync;
-      await api("profile", {
-        ...profile,
+      editing = true;
+      const result = await write({
+        action: "developer",
+        previous,
         developer: defaults,
         tech: skills,
         prefs,
       });
+      profile.saved = result.saved;
       profile.developer = defaults;
       el("useProfile").hidden = false;
       dialog.close();
@@ -557,6 +639,7 @@ async function editProfile() {
     } catch (e) {
       el("saveError").textContent = "Could not save profile. " + e.message;
     } finally {
+      editing = false;
       editor.inert = false;
       el("close").disabled = false;
       dialog.oncancel = null;
@@ -604,6 +687,12 @@ async function init() {
     el("login").title = "Edit developer profile";
     el("login").setAttribute("aria-haspopup", "dialog");
     el("login").insertAdjacentHTML("beforeend", icon("chevron-down"));
+  }
+  if (me.user) {
+    if (me.profile?.prefs) lastSearch = searchState();
+    window.addEventListener("focus", refreshAccount);
+    document.addEventListener("visibilitychange", refreshAccount);
+    setInterval(refreshAccount, 15000);
   }
   const p = profile.prefs;
   if (p) {

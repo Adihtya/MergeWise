@@ -9,6 +9,7 @@ test("MergeWise browser checks", async (t) => {
   const server = spawn(process.execPath, ["server.mjs"], {
     env: {
       ...process.env,
+      MERGEWISE_DB: ":memory:",
       PORT: "44173",
       APP_URL: host,
       GITHUB_CLIENT_ID: "",
@@ -130,8 +131,15 @@ test("MergeWise browser checks", async (t) => {
       );
       await p.route("**/profile", (r) => {
         if (fail) return r.fulfill({ status: 502, json: { error: "Offline" } });
-        data = r.request().postDataJSON();
-        return r.fulfill({ json: {} });
+        const change = r.request().postDataJSON();
+        if (change.action === "bookmark") data.saved = [change.issue];
+        else
+          Object.assign(
+            data,
+            { tech: change.tech, prefs: change.prefs },
+            change.developer ? { developer: change.developer } : {},
+          );
+        return r.fulfill({ json: { saved: data.saved } });
       });
       await p.route("**/search?*", (r) => {
         search = new URL(r.request().url()).searchParams;
@@ -227,8 +235,15 @@ test("MergeWise browser checks", async (t) => {
         }),
       );
       await p.route("**/profile", (r) => {
-        data = r.request().postDataJSON();
-        return r.fulfill({ json: {} });
+        const change = r.request().postDataJSON();
+        if (change.action === "bookmark") data.saved = [change.issue];
+        else
+          Object.assign(
+            data,
+            { tech: change.tech, prefs: change.prefs },
+            change.developer ? { developer: change.developer } : {},
+          );
+        return r.fulfill({ json: { saved: data.saved } });
       });
       await p.route("**/detect", (r) => r.fulfill({ json: ["Django"] }));
       await p.route("https://avatars.githubusercontent.com/**", (r) =>
@@ -290,6 +305,7 @@ test("MergeWise browser checks", async (t) => {
         /Python · Django/,
       );
       await p.locator('[data-action="save"]').first().click();
+      await p.locator("#count").getByText("1").waitFor();
       await p.click("#saved");
       await p.getByText("Issue 2", { exact: true }).waitFor();
       await p.click("#discover");
@@ -314,7 +330,7 @@ test("MergeWise browser checks", async (t) => {
     async () => {
       const p = await b.newPage();
       p.setDefaultTimeout(5000);
-      let data,
+      let data = { saved: [] },
         logged = true;
       await p.route("**/me", (r) =>
         r.fulfill({
@@ -325,8 +341,15 @@ test("MergeWise browser checks", async (t) => {
         r.fulfill({ json: ["Python", "Django"] }),
       );
       await p.route("**/profile", (r) => {
-        data = r.request().postDataJSON();
-        return r.fulfill({ json: {} });
+        const change = r.request().postDataJSON();
+        if (change.action === "bookmark") data.saved = [change.issue];
+        else
+          Object.assign(
+            data,
+            { tech: change.tech, prefs: change.prefs },
+            change.developer ? { developer: change.developer } : {},
+          );
+        return r.fulfill({ json: { saved: data.saved } });
       });
       await p.route("**/search?*", (r) => r.fulfill({ json: { items: [] } }));
       await p.route("**/logout", (r) => {
@@ -380,6 +403,7 @@ test("GitHub login, state validation, session and logout", async (t) => {
     {
       env: {
         ...process.env,
+        MERGEWISE_DB: ":memory:",
         PORT: "44174",
         APP_URL: origin,
         GITHUB_CLIENT_ID: "test-client",
@@ -434,6 +458,89 @@ test("GitHub login, state validation, session and logout", async (t) => {
   ]);
   const me = async () => (await get("/me", active)).json();
   assert.deepEqual((await me()).user, { login: "demo", id: -1 });
+  await t.test(
+    "two isolated browser sessions merge bookmarks and reject stale profile edits",
+    async (t) => {
+      const browser = await chromium.launch();
+      t.after(() => browser.close());
+      async function session() {
+        const page = await browser.newPage();
+        page.setDefaultTimeout(5000);
+        await page.route("https://avatars.githubusercontent.com/**", (r) =>
+          r.abort(),
+        );
+        await page.route("**/search?*", (r) =>
+          r.fulfill({
+            json: {
+              items: [1, 2].map((number) => ({
+                number,
+                repo: "test/repo",
+                url: "https://github.com/test/repo/issues/" + number,
+                title: "Sync " + number,
+                date: new Date().toISOString(),
+                labels: [],
+                matches: [],
+                comments: 0,
+              })),
+            },
+          }),
+        );
+        const login = await page.request.get(origin + "/login", {
+          maxRedirects: 0,
+        });
+        const state = new URL(login.headers().location).searchParams.get(
+          "state",
+        );
+        await page.goto(origin + "/callback?code=valid&state=" + state);
+        await page.waitForSelector("article");
+        return page;
+      }
+      const a = await session(),
+        b = await session();
+      const toggle = async (p, i) => {
+        await Promise.all([
+          p.waitForResponse("**/profile"),
+          p.locator('[data-action="save"]').nth(i).click(),
+        ]);
+      };
+      const refresh = async (p) => {
+        await Promise.all([
+          p.waitForResponse("**/me"),
+          p.evaluate(() => window.dispatchEvent(new Event("focus"))),
+        ]);
+      };
+      await toggle(a, 0);
+      await toggle(b, 1);
+      await a.click("#login");
+      await b.click("#login");
+      await a.selectOption("#edit-type", "Bug");
+      await a.click("#saveEdit");
+      await a.waitForSelector("dialog", { state: "hidden" });
+      await b.selectOption("#edit-type", "Feature");
+      await b.click("#saveEdit");
+      await b.getByText(/changed elsewhere/).waitFor();
+      await b.click("#cancelEdit");
+      await refresh(b);
+      await b.click("#login");
+      assert.equal(await b.inputValue("#edit-type"), "Bug");
+      await b.click("#cancelEdit");
+      await b.click("#saved");
+      assert.equal(await b.locator("article").count(), 2);
+      await toggle(b, 0);
+      await a.fill("#query", "new search");
+      await Promise.all([
+        a.waitForResponse("**/profile"),
+        a.click("#search button"),
+      ]);
+      await refresh(a);
+      await a.getByText("1", { exact: true }).first().waitFor();
+      await a.reload();
+      await a.click("#saved");
+      await a.getByText("Sync 1", { exact: true }).waitFor();
+      assert.equal(await a.locator("article").count(), 1);
+      assert.equal((await me()).profile.developer.type, "Bug");
+    },
+  );
   assert.equal(
     (
       await fetch(origin + "/logout", {

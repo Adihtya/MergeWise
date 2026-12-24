@@ -26,6 +26,12 @@ While signed in, select your username to open **Developer profile**. Choose up t
 
 The saved profile is separate from the last search. Changing filters, resetting them or running Detect from GitHub leaves your saved choices intact. Select **Use profile** in Filters to restore them. Your profile and bookmarks are stored on this MergeWise server.
 
+## Account synchronization
+
+Sign in with the same GitHub account on browsers connected to the same MergeWise server. Visible tabs check for bookmark and developer profile changes on focus and every 15 seconds. Checks pause while a dialog is open. For You updates automatically. Discover keeps your current search until you choose **Use profile**.
+
+Bookmark changes apply to individual issue URLs. Saving a search cannot replace your bookmarks or developer profile. If another session changes the profile while you edit it, MergeWise rejects the outdated save. Reload and reapply your edits to the latest profile.
+
 ## For You
 
 Sign in and open **For You** to see recommendations based on your saved developer profile. If you haven't saved one yet, choose **Set up profile**. The feed uses the saved skills, issue type, date range, good first issue and assignment settings. Temporary Discover filters and keywords are excluded. Choose **Edit profile** to update the recommendations.
