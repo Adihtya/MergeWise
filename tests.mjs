@@ -15,7 +15,12 @@ test("MergeWise browser checks", async (t) => {
     },
   });
   t.after(() => server.kill());
-  await once(server.stdout, "data");
+  await Promise.race([
+    once(server.stdout, "data"),
+    once(server, "exit").then(() => {
+      throw Error("Test server exited before startup");
+    }),
+  ]);
   const b = await chromium.launch();
   t.after(() => b.close());
   for (const width of [390, 1280])
@@ -133,4 +138,94 @@ test("MergeWise browser checks", async (t) => {
       assert.deepEqual(data.tech, ["Python", "Go"]);
     },
   );
+});
+
+test("GitHub login, state validation, session and logout", async (t) => {
+  const origin = "http://127.0.0.1:44174";
+  // Stub only the child server's outbound GitHub requests.
+  const stub = `
+    globalThis.fetch = async (url, options) => {
+      if (url === "https://github.com/login/oauth/access_token" &&
+          options.method === "POST" &&
+          options.body.get("client_id") === "test-client" &&
+          options.body.get("client_secret") === "test-secret" &&
+          options.body.get("redirect_uri") === process.env.APP_URL + "/callback" &&
+          options.body.get("code") === "valid")
+        return Response.json({access_token:"fake-token"});
+      if (url === "https://api.github.com/user" &&
+          options.headers.Authorization === "Bearer fake-token")
+        return Response.json({login:"demo", id: -1});
+      throw Error("Unexpected GitHub request");
+    };
+  `;
+  const server = spawn(
+    process.execPath,
+    [
+      "--import",
+      "data:text/javascript," + encodeURIComponent(stub),
+      "server.mjs",
+    ],
+    {
+      env: {
+        ...process.env,
+        PORT: "44174",
+        APP_URL: origin,
+        GITHUB_CLIENT_ID: "test-client",
+        GITHUB_CLIENT_SECRET: "test-secret",
+      },
+    },
+  );
+  t.after(() => server.kill());
+  await Promise.race([
+    once(server.stdout, "data"),
+    once(server, "exit").then(() => {
+      throw Error("Test server exited before startup");
+    }),
+  ]);
+  const get = (path, cookie = "") =>
+    fetch(origin + path, {
+      redirect: "manual",
+      headers: { cookie },
+    });
+  const cookie = (response) => response.headers.get("set-cookie").split(";")[0];
+  const start = await get("/login");
+  const auth = new URL(start.headers.get("location"));
+  assert.equal(
+    auth.origin + auth.pathname,
+    "https://github.com/login/oauth/authorize",
+  );
+  assert.equal(auth.searchParams.get("client_id"), "test-client");
+  assert.equal(auth.searchParams.get("redirect_uri"), origin + "/callback");
+  assert.equal(auth.searchParams.has("scope"), false);
+  const state = auth.searchParams.get("state");
+  assert.ok(state);
+  const pending = cookie(start);
+  const callback = "/callback?code=valid&state=" + state;
+  for (const [path, sid] of [
+    [callback, ""],
+    [callback + "bad", pending],
+    ["/callback?error=access_denied&state=" + state, pending],
+  ]) {
+    assert.equal((await get(path, sid)).headers.get("location"), "/?failed");
+  }
+  const signed = await get(callback, pending);
+  assert.equal(signed.headers.get("location"), "/");
+  const active = cookie(signed);
+  assert.notEqual(active, pending);
+  assert.equal(
+    (await get(callback, pending)).headers.get("location"),
+    "/?failed",
+  );
+  const me = async () => (await get("/me", active)).json();
+  assert.deepEqual((await me()).user, { login: "demo", id: -1 });
+  assert.equal(
+    (
+      await fetch(origin + "/logout", {
+        method: "POST",
+        headers: { origin, cookie: active },
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await me()).user, undefined);
 });
