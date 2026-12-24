@@ -1,3 +1,4 @@
+import { RateLimit } from "./github.mjs";
 const npm = new Map(
   Object.entries({
     react: "React",
@@ -70,7 +71,8 @@ async function scan(repo, get) {
         Buffer.from(blob.content, "base64").toString(),
       ))
         found.add(name);
-    } catch {
+    } catch (e) {
+      if (e instanceof RateLimit) throw e;
       /* A missing or malformed file should not discard other matches. */
     }
   }
@@ -85,7 +87,12 @@ export async function detect(repos, get) {
   for (let i = 0; i < recent.length; i += 4) {
     results.push(
       ...(await Promise.all(
-        recent.slice(i, i + 4).map((repo) => scan(repo, get).catch(() => [])),
+        recent.slice(i, i + 4).map((repo) =>
+          scan(repo, get).catch((e) => {
+            if (e instanceof RateLimit) throw e;
+            return [];
+          }),
+        ),
       )),
     );
   }

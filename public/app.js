@@ -90,7 +90,14 @@ async function api(path, data) {
     data ? { method: "POST", body: JSON.stringify(data) } : {},
   );
   const json = await r.json();
-  if (!r.ok) throw Error(json.error || "Request failed");
+  if (!r.ok) {
+    const hint = json.retryAt
+      ? " Try again after " + new Date(json.retryAt).toLocaleTimeString() + "."
+      : "";
+    throw Object.assign(Error((json.error || "Request failed") + hint), {
+      retryAt: json.retryAt,
+    });
+  }
   return json;
 }
 let lastSearch,
@@ -245,8 +252,36 @@ function render() {
     `<div class="message">${current === "saved" ? "Bookmark an issue to see it here." : current === "forYou" ? "No open issues match your profile. Try a wider date range or fewer preferences." : "No matches. Try fewer filters or a broader keyword."}</div>`;
   icons();
 }
+let limitTimer;
+function showSearchLimit(until, next, partial) {
+  const banner = el("searchLimit");
+  banner.hidden = false;
+  el("more").hidden = true;
+  if (!items.length) el("list").replaceChildren();
+  const text = partial ? "Some skill searches are missing. " : "";
+  const retry = el("retrySearch");
+  retry.onclick = () => load(next);
+  function tick() {
+    const seconds = Math.ceil((until - Date.now()) / 1000);
+    retry.disabled = seconds > 0;
+    el("limitText").textContent =
+      text +
+      (seconds > 0
+        ? "GitHub rate limit reached. Retry in " +
+          Math.floor(seconds / 60) +
+          ":" +
+          String(seconds % 60).padStart(2, "0") +
+          "."
+        : "You can retry your search now.");
+    if (seconds <= 0) clearInterval(limitTimer);
+  }
+  limitTimer = setInterval(tick, 1000);
+  tick();
+}
 async function load(next = false, alreadySaved = false) {
   const n = ++request;
+  clearInterval(limitTimer);
+  el("searchLimit").hidden = true;
 
   el("more").hidden = true;
   if (current === "saved") {
@@ -280,7 +315,7 @@ async function load(next = false, alreadySaved = false) {
   try {
     const r = await api("search?" + p);
     if (request !== n) return;
-    if (next) page++;
+    if (next && !r.retryAt) page++;
     const known = new Map(items.map((i) => [i.url, i]));
     const fresh = [];
     for (const issue of r.items) {
@@ -300,9 +335,11 @@ async function load(next = false, alreadySaved = false) {
     items.push(...fresh);
     render();
     el("more").hidden = !r.more;
-    if (r.partial) notify("GitHub returned partial results.");
+    if (r.retryAt) showSearchLimit(r.retryAt, next, true);
+    else if (r.partial) notify("GitHub returned partial results.");
   } catch (e) {
     if (n !== request) return;
+    if (e.retryAt) return showSearchLimit(e.retryAt, next, false);
     if (next) {
       notify(e.message);
       el("more").hidden = false;
@@ -649,10 +686,11 @@ async function editProfile() {
   try {
     detected = await api("detect");
     if (editor.isConnected) renderSkills();
-  } catch {
+  } catch (e) {
     if (editor.isConnected)
-      el("suggestions").textContent =
-        "Suggestions unavailable. Add skills manually.";
+      el("suggestions").textContent = e.retryAt
+        ? e.message
+        : "Suggestions unavailable. Add skills manually.";
   }
 }
 
@@ -672,6 +710,17 @@ async function init() {
         "<h2>GitHub sign-in needs setup</h2><p>This local server needs GitHub OAuth credentials. See README.md for setup instructions. You can search and save issues on this device without signing in.</p>",
       );
   };
+  const loginRetry = Number(
+    new URLSearchParams(location.search).get("loginRetry"),
+  );
+  if (loginRetry > Date.now()) {
+    notify(
+      "GitHub limited sign-in. Try again after " +
+        new Date(loginRetry).toLocaleTimeString() +
+        ".",
+    );
+    history.replaceState(null, "", "/");
+  }
   if (location.search === "?failed") {
     notify("GitHub sign-in failed or was cancelled.");
     history.replaceState(null, "", "/");

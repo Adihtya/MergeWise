@@ -1,3 +1,4 @@
+import { githubClient, RateLimit } from "./github.mjs";
 import { detect, frameworks } from "./detect.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -326,6 +327,43 @@ test("MergeWise browser checks", async (t) => {
       await p.close();
     });
   await t.test(
+    "partial results stay visible until retry succeeds",
+    async () => {
+      const p = await b.newPage();
+      p.setDefaultTimeout(4000);
+      let calls = 0;
+      await p.route("https://avatars.githubusercontent.com/**", (r) =>
+        r.abort(),
+      );
+      await p.route("**/search?*", (r) =>
+        r.fulfill({
+          json: {
+            retryAt: ++calls === 1 ? Date.now() + 1500 : undefined,
+            items: [
+              {
+                title: "Result " + calls,
+                repo: "org/test",
+                number: 1,
+                url: "https://github.com/org/test/issues/1",
+                matches: [],
+                labels: [],
+                date: new Date().toISOString(),
+                comments: 0,
+              },
+            ],
+          },
+        }),
+      );
+      await p.goto(host);
+      await p.getByText("Result 1").waitFor();
+      assert.ok(await p.isDisabled("#retrySearch"));
+      await p.click("#retrySearch");
+      await p.getByText("Result 2").waitFor();
+      assert.ok(await p.isHidden("#searchLimit"));
+      await p.close();
+    },
+  );
+  await t.test(
     "simulated account detection, profile sync and sign out",
     async () => {
       const p = await b.newPage();
@@ -390,6 +428,11 @@ test("GitHub login, state validation, session and logout", async (t) => {
         return Response.json({tree:[{type:"blob",path:"web/package.json",size:80,sha:"abc"}]});
       if (url === "https://api.github.com/repos/demo/web/git/blobs/abc")
         return Response.json({content:Buffer.from(JSON.stringify({dependencies:{react:"19"}})).toString("base64")});
+      if(url.startsWith("https://api.github.com/search/issues?")){
+        if(new URL(url).searchParams.get("q").includes("Python"))
+          return Response.json({items:[],total_count:0});
+        return Response.json({message:"secondary rate limit"},{status:429,headers:{"retry-after":"90"}});
+      }
       throw Error("Unexpected GitHub request");
     };
   `;
@@ -456,6 +499,18 @@ test("GitHub login, state validation, session and logout", async (t) => {
     "TypeScript",
     "React",
   ]);
+  await t.test(
+    "partial search, cached responses and HTTP retry headers",
+    async () => {
+      const partial = await (await get("/search?tech=Python&tech=Go")).json();
+      assert.ok(partial.retryAt > Date.now());
+      const blocked = await get("/search?tech=Rust");
+      assert.equal(blocked.status, 429);
+      assert.ok(Number(blocked.headers.get("retry-after")) > 0);
+      assert.equal((await blocked.json()).retryAt, partial.retryAt);
+      assert.equal((await get("/search?tech=Python")).status, 200);
+    },
+  );
   const me = async () => (await get("/me", active)).json();
   assert.deepEqual((await me()).user, { login: "demo", id: -1 });
   await t.test(
@@ -618,4 +673,58 @@ test("detection bounds scans, skips forks and private repos, and counts each pro
     Array.from({ length: 10 }, (_, i) => i),
   );
   assert.deepEqual(result, ["Python", "JavaScript", "Go", "React", "Vue"]);
+});
+
+test("primary limits stop queued searches, isolate users and reset on time", async () => {
+  let now = 100000,
+    calls = 0;
+  const get = githubClient(
+    async () =>
+      Response.json(
+        { n: ++calls },
+        {
+          headers:
+            calls === 1
+              ? { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "110" }
+              : {},
+        },
+      ),
+    () => now,
+  );
+  const search = () => get("search/issues", {});
+  const [first, second] = await Promise.allSettled([search(), search()]);
+  assert.equal(first.value.n, 1);
+  assert.equal(second.reason.until, 111000);
+  assert.equal((await get("repos/org/project", {})).n, 2);
+  assert.equal((await get("search/issues", { user: { id: 1 } })).n, 3);
+  now = 111001;
+  assert.equal((await search()).n, 4);
+});
+test("secondary limits back off and ordinary permission errors do not throttle", async () => {
+  let now = 100000;
+  const responses = [
+    Response.json({ message: "Forbidden" }, { status: 403 }),
+    Response.json({ message: "secondary rate limit" }, { status: 403 }),
+    Response.json({}, { status: 429 }),
+    Response.json({ ok: true }),
+  ];
+  const get = githubClient(
+    async () => responses.shift(),
+    () => now,
+  );
+  await assert.rejects(get("repos/test", {}), /denied access/);
+  await assert.rejects(get("repos/test", {}), { until: 160000 });
+  await assert.rejects(get("search/issues", {}), { until: 160000 });
+  now = 160001;
+  await assert.rejects(get("search/issues", {}), { until: 280001 });
+  now = 280002;
+  assert.ok((await get("repos/test", {})).ok);
+});
+test("detection propagates throttling instead of caching a partial stack", async () => {
+  await assert.rejects(
+    detect([{ size: 1, full_name: "test/repo" }], async () => {
+      throw new RateLimit(1000);
+    }),
+    RateLimit,
+  );
 });

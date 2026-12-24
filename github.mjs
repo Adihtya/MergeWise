@@ -1,0 +1,96 @@
+export class RateLimit extends Error {
+  constructor(until) {
+    super("GitHub rate limit reached.");
+    this.until = until;
+  }
+}
+
+// A primary limit applies to one resource. Secondary limits pause the account.
+export function githubClient(fetcher = fetch, now = Date.now) {
+  const accounts = new Map();
+  const cleanup = setInterval(() => {
+    for (const [id, a] of accounts)
+      if (
+        !a.pending &&
+        Math.max(a.core, a.search, a.all, a.lastFailure) + 3600000 < now()
+      )
+        accounts.delete(id);
+  }, 60000);
+  cleanup.unref();
+
+  return async function requestGitHub(
+    path,
+    s,
+    signal = AbortSignal.timeout(18000),
+  ) {
+    const id = s.user?.id ?? 0;
+    const resource = path.startsWith("search/") ? "search" : "core";
+    if (!accounts.has(id))
+      accounts.set(id, {
+        core: 0,
+        search: 0,
+        all: 0,
+        lastFailure: 0,
+        delay: 0,
+        pending: 0,
+        queue: Promise.resolve(),
+      });
+    const a = accounts.get(id);
+    // Serialize each account's requests so a limit stops queued fan-out.
+    const previous = a.queue;
+    let release;
+    a.queue = new Promise((resolve) => {
+      release = resolve;
+    });
+    a.pending++;
+    await previous;
+    try {
+      const until = Math.max(a.all, a[resource]);
+      if (until > now()) throw new RateLimit(until);
+      signal.throwIfAborted();
+      const r = await fetcher("https://api.github.com/" + path, {
+        headers: {
+          "User-Agent": "MergeWise",
+          ...(s.token ? { Authorization: "Bearer " + s.token } : {}),
+        },
+        signal,
+      });
+      const exhausted = r.headers.get("x-ratelimit-remaining") === "0";
+      const reset = Number(r.headers.get("x-ratelimit-reset")) * 1000;
+      const retry = Number(r.headers.get("retry-after")) * 1000;
+      const time = now();
+      if (exhausted) a[resource] = reset > time ? reset + 1000 : time + 60000;
+      if (r.ok) {
+        a.delay = 0;
+        return await r.json();
+      }
+      if (r.status === 403 || r.status === 429) {
+        const message = (await r.json().catch(() => null))?.message || "";
+        if (
+          !exhausted &&
+          r.status === 403 &&
+          !retry &&
+          !/rate limit|abuse detection/i.test(message)
+        )
+          throw Error("GitHub denied access to this resource.");
+        if (!exhausted || /secondary rate limit/i.test(message)) {
+          a.delay =
+            retry > 0 ? retry : Math.min(900000, Math.max(60000, a.delay * 2));
+          a.lastFailure = time;
+          a.all = Math.max(time + a.delay, a[resource]);
+        } else if (retry > 0) a[resource] = Math.max(a[resource], time + retry);
+        throw new RateLimit(Math.max(a.all, a[resource]));
+      }
+      throw Error(
+        r.status === 422
+          ? "GitHub could not run this search. Try fewer filters."
+          : r.status === 401
+            ? "Please sign out and reconnect GitHub."
+            : "GitHub is unavailable (" + r.status + "). Please retry.",
+      );
+    } finally {
+      a.pending--;
+      release();
+    }
+  };
+}

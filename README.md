@@ -46,6 +46,12 @@ Each page combines up to 20 results per skill. Issues matching more skills appea
 - Closure uses non-PR entries among the 100 most recently updated closed issues and PRs. Merge time uses merged entries among 50 recently updated closed PRs. Open work is excluded. A closed issue may have been declined.
 - First replies and formal reviews sample up to five external reports and five external PRs from those sets. Only the first 100 comments or reviews per item are examined. Team membership is approximated from GitHub owner, member and collaborator associations. Missing responses are excluded. Fewer than three observations yield insufficient data. Historical medians cannot predict a particular review.
 
+## GitHub rate limits
+
+MergeWise queues GitHub REST requests per account. Guests share a queue. When a primary quota runs out, the affected resource waits for GitHub’s reset time. Secondary limits pause requests for the whole account. MergeWise respects Retry-After and otherwise starts with a one-minute wait, doubling it on repeated secondary limits up to 15 minutes.
+
+Cached results stay available. If GitHub throttles part of a multi-skill search, the feed keeps available results and displays a countdown. Select **Retry** after the countdown to request the missing results. Cooldowns are held in memory and clear on restart.
+
 ## Tests
 
 Run `npx playwright install chromium --only-shell` then `npm test`. Browser tests start a local server on port 44173 and intercept GitHub-facing data with deterministic fixtures. Verify live OAuth separately with your own app credentials.

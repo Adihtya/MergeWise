@@ -915,3 +915,11 @@ dialog.preview {
     display: none;
   }
 }
+#searchLimit {
+  margin-bottom: 14px;
+  border-left: 4px solid var(--green);
+}
+#retrySearch:disabled {
+  cursor: wait;
+  color: var(--muted);
+}

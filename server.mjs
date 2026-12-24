@@ -1,3 +1,4 @@
+import { githubClient, RateLimit } from "./github.mjs";
 import { detect } from "./detect.mjs";
 import http from "node:http";
 import { randomBytes } from "node:crypto";
@@ -40,26 +41,7 @@ async function cached(k, ttl, load) {
 async function github(path, s, ttl = 300000) {
   return cached((s.user?.id || 0) + path, ttl, () => requestGitHub(path, s));
 }
-async function requestGitHub(path, s, signal = AbortSignal.timeout(18000)) {
-  const r = await fetch("https://api.github.com/" + path, {
-    headers: {
-      "User-Agent": "MergeWise",
-      ...(s.token ? { Authorization: "Bearer " + s.token } : {}),
-    },
-    signal,
-  });
-  if (!r.ok)
-    throw Error(
-      r.status === 403 || r.status === 429
-        ? "GitHub limited requests. Retry later or sign in for a higher limit."
-        : r.status === 422
-          ? "GitHub could not run this search. Try fewer filters."
-          : r.status === 401
-            ? "Please sign out and reconnect GitHub."
-            : "GitHub is unavailable (" + r.status + "). Please retry.",
-    );
-  return r.json();
-}
+const requestGitHub = githubClient();
 const clean = (x) =>
   String(x || "")
     .replace(/[^\p{L}\p{N} .#+_-]/gu, " ")
@@ -119,7 +101,8 @@ async function search(p, s) {
   ];
   const sort =
     { Updated: "updated", Discussion: "comments" }[p.get("sort")] || "created";
-  const results = await Promise.all(
+  let limited;
+  const responses = await Promise.all(
     (tech.length ? tech : [""]).map(async (t) => {
       const match = !t
         ? ""
@@ -133,9 +116,17 @@ async function search(p, s) {
         per_page: 20,
         page,
       });
-      return { ...(await github("search/issues?" + query, s, 90000)), t };
+      try {
+        return { ...(await github("search/issues?" + query, s, 90000)), t };
+      } catch (e) {
+        if (!(e instanceof RateLimit)) throw e;
+        limited = e;
+        return null;
+      }
     }),
   );
+  const results = responses.filter(Boolean);
+  if (!results.length) throw limited;
   const all = new Map();
   for (const r of results)
     for (const i of r.items) {
@@ -152,6 +143,7 @@ async function search(p, s) {
   return {
     items,
     more: page < 50 && results.some((r) => r.total_count > 20 * page),
+    retryAt: limited?.until,
     partial: results.some((r) => r.incomplete_results),
   };
 }
@@ -386,7 +378,18 @@ http
       res.statusCode = 404;
       send({ error: "Not found" });
     } catch (e) {
-      if (path === "/callback") return redirect("/?failed");
+      if (path === "/callback")
+        return redirect(
+          e instanceof RateLimit ? "/?loginRetry=" + e.until : "/?failed",
+        );
+      if (e instanceof RateLimit) {
+        res.statusCode = 429;
+        res.setHeader(
+          "Retry-After",
+          Math.max(1, Math.ceil((e.until - Date.now()) / 1000)),
+        );
+        return send({ error: e.message, retryAt: e.until });
+      }
       res.statusCode = 502;
       send({ error: e.message });
     }
