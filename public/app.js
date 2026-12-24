@@ -479,9 +479,13 @@ function render() {
           personal && i.matches.length
             ? `<div class="reason">${icon("sparkles")} Matches ${esc(i.matches.join(" · "))}</div>`
             : "";
+        const explanationBtn = personal
+          ? `<button class="why-btn right" data-action="why" aria-label="Why this issue?" style="padding: 6px 10px; font-size: 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 7px; color: var(--ink);">${icon("information")} Why?</button>`
+          : "";
         return `<article data-index="${k}"><div class="repo row"><img alt="" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} &nbsp; #${i.number}</span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}">${icon("bookmark")}</button></div>
- <button class="title" data-action="preview">${esc(i.title)}</button>${reason}${speed ? `<div class="reason">Medians · ${speed.matches.get(i.repo)}</div>` : ""}<div class="tags">${me.user ? `<span class="pullBadge" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i))}</span>` : ""}${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
- <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener">GitHub ${icon("arrow-up-right")}</a></div></article>`;
+ <button class="title" data-action="preview">${esc(i.title)}</button>${reason}${speed ? `<div class="reason">Medians · ${speed.matches.get(i.repo)}</div>` : ""}${explanationBtn}<div class="tags">${me.user ? `<span class="pullBadge" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i))}</span>` : ""}${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
+ <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener">GitHub ${icon("arrow-up-right")}</a></div>
+ <div class="explanation-section" hidden></div></article>`;
       })
       .join("") ||
     `<div class="message">${speed ? (speed.waiting ? "Checking historical medians…" : "No issues meet all filters in the checked repositories.") : empty || (current === "saved" ? "Bookmark an issue to see it here." : current === "forYou" ? "No open issues match your profile. Try a wider date range or fewer preferences." : "No matches. Try fewer filters or a broader keyword.")}</div>`;
@@ -702,6 +706,98 @@ el("list").onclick = async (e) => {
     notify(idx < 0 ? "Issue saved" : "Bookmark removed");
     return;
   }
+  if (action === "why") {
+    const issue = i;
+    if (!me.user || !profile.developer) return;
+
+    // Gather data for explanation
+    const ref = issueRef(issue);
+    const linked = await (async () => {
+      try {
+        const result = await fetch("/linked", {
+          method: "POST",
+          headers: { "": "" },
+          body: JSON.stringify([ref])
+        });
+        return await result.json();
+      } catch {
+        return [];
+      }
+    })();
+
+    const claims = linked.length > 0 ? linked[0]?.claims : [];
+    const availability = availabilityStatus(issue, linked.length > 0 ? linked[0] : null, claims);
+    const insights = await (async () => {
+      try {
+        const result = await fetch("/insights?" + new URLSearchParams({ repo: issue.repo.split("/").join("/") }), {
+          headers: {}
+        });
+        return await result.json();
+      } catch {
+        return null;
+      }
+    })();
+
+    const skillData = skillMatches(issue, profile.developer);
+    const contribData = contributionPreferences(issue, profile.developer);
+    const repoInsights = insights ? repositoryInsights(issue.repo, insights) : null;
+    const summary = personalizedSummary(issue, skillData, contribData, availability, repoInsights);
+
+    // Build explanation HTML
+    let html = `<div class="explanation-dialog"><h3>Why this issue?</h3>`;
+
+    // Skill matches section
+    if (skillData && skillData.count > 0) {
+      html += `<div class="explanation-section"><h4>Skill matches</h4>`;
+      html += `<p>${skillData.count} of your ${skillData.total} selected skills${skillData.count === 1 ? "" : "s"}</p>`;
+      skillData.matches.slice(0, 3).forEach(m => {
+        html += `<p class="match-reason">${m.reason}</p>`;
+      });
+      html += `</div>`;
+    }
+
+    // Contribution preferences section
+    if (contribData && contribData.matched.length > 0) {
+      html += `<div class="explanation-section"><h4>Contribution preferences</h4>`;
+      contribData.matched.forEach(m => {
+        html += `<p>${m.label}</p>`;
+      });
+      if (contribData.issues.length > 0) {
+        html += `<p class="issue-note">Not matched: ${contribData.issues.join(". ")}.</p>`;
+      }
+      html += `</div>`;
+    }
+
+    // Availability section
+    if (availability) {
+      html += `<div class="explanation-section"><h4>Availability</h4>`;
+      availability.signals.forEach(s => {
+        html += `<p>${s.status}</p>`;
+      });
+      html += `</div>`;
+    }
+
+    // Repository insights section
+    if (repoInsights && repoInsights.sections.length > 0) {
+      html += `<div class="explanation-section"><h4>Repository insights</h4>`;
+      repoInsights.sections.forEach(s => {
+        html += `<p>${s.label}: ${s.value}</p>`;
+      });
+      html += `</div>`;
+    }
+
+    // Personalized summary
+    if (summary) {
+      html += `<div class="explanation-section"><h4>Summary</h4><p>${summary}</p></div>`;
+    }
+
+    html += `</div>`;
+
+    popup(html, true);
+    icons();
+    return;
+  }
+
   if (action === "preview") {
     checkLinks([i]);
     popup(

@@ -85,3 +85,16 @@ Cached results stay available. If GitHub throttles part of a multi-skill search,
 ## Tests
 
 Run `npx playwright install chromium --only-shell` then `npm test`. Browser tests start a local server on port 44173 and intercept GitHub-facing data with deterministic fixtures. Verify live OAuth separately with your own app credentials.
+
+## Recommendation explanations
+
+MergeWise provides detailed explanations for why an issue is recommended to you in the **For You** feed. Select **Why this issue?** on any recommendation card to see:
+
+- **Skill match explanations**: How your saved skills match the repository's primary language and keywords in the issue description.
+- **Contribution preferences**: How the issue satisfies your saved preferences for issue type, age, and difficulty labels.
+- **Issue availability**: Real-time signals from linked pull requests and contributor comments indicating if the issue is already being worked on.
+- **Repository insights**: Historical metrics for maintainer responsiveness, including first response times and external contributor acceptance rates.
+- **Personalized summary**: A concise, natural-language overview of the recommendation based on verified data.
+
+Explanations are generated dynamically and use cached GitHub data whenever possible to respect API rate limits. Insights for new repositories are loaded lazily when you request an explanation.
+
