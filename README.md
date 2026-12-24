@@ -12,7 +12,13 @@ Use Node 24 or newer. Run `npm ci` and `npm start`, then open http://localhost:4
 2. Copy .env.example to .env. Fill GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET locally. Keep .env private.
 3. Restart the server with npm start and select Sign in with GitHub. No private repository scopes are requested.
 
-The first sign-in proposes up to five primary languages from the latest 100 public repositories by push date, excluding forks. Edit the selection or use Detect from GitHub to replace it. Guest bookmarks and preferences stay in this browser. Account preferences and issue snapshots are stored separately in local SQLite with a browser copy. Sessions are held in memory and expire after a day or a restart.
+On first sign-in MergeWise suggests up to five technologies. Existing accounts can click **Detect from GitHub** to replace their current selection. You can edit the result.
+
+- Three slots prioritize primary languages from the latest 100 public repositories by push date, excluding forks. Frameworks fill the remaining slots, followed by additional languages. Each repository counts once per technology. Recent pushes break ties.
+- MergeWise checks up to ten recent nonempty, unarchived public non-forks. It reads up to three small `package.json` or `requirements.txt` files per repository, including nested projects up to three directories deep. It recognizes tools such as React, Next.js, Express, Tailwind, Django, Flask and FastAPI. Other dependency formats and deeper folders are skipped.
+- Detection results are cached for 30 minutes. The manifest scan has a ten-second budget and can return partial results if files are unavailable.
+
+ Guest bookmarks and preferences stay in this browser. Account preferences and issue snapshots are stored separately in local SQLite with a browser copy. Sessions are held in memory and expire after a day or a restart.
 
 ## Discovery and insights
 

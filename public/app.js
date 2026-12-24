@@ -321,16 +321,25 @@ el("theme").onclick = () => {
   theme(n);
 };
 async function detect() {
+  const button = el("detect");
+  const label = button.textContent;
+  const previous = JSON.stringify(profile.tech);
+  button.disabled = true;
+  button.textContent = "Checking repositories…";
   try {
     const a = await api("detect");
+    if (previous !== JSON.stringify(profile.tech)) return;
     if (!a.length)
-      return notify("No languages found in public non-fork repositories.");
+      return notify("No technologies found in public non-fork repositories.");
     profile.tech = a;
     chips();
     view(false);
-    notify("Updated from public repository languages.");
+    notify("Updated tech stack from public repositories.");
   } catch (e) {
     notify(e.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
   }
 }
 el("detect").onclick = detect;

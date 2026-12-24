@@ -1,3 +1,4 @@
+import { detect } from "./detect.mjs";
 import http from "node:http";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -19,29 +20,9 @@ setInterval(() => {
   for (const map of [sessions, cache])
     for (const [k, v] of map) if (v.until < Date.now()) map.delete(k);
 }, 60000).unref();
-async function github(path, s, ttl = 300000) {
-  const k = (s.user?.id || 0) + path;
+async function cached(k, ttl, load) {
   if (cache.get(k)?.until > Date.now()) return cache.get(k).value;
-  const value = (async () => {
-    const r = await fetch("https://api.github.com/" + path, {
-      headers: {
-        "User-Agent": "MergeWise",
-        ...(s.token ? { Authorization: "Bearer " + s.token } : {}),
-      },
-      signal: AbortSignal.timeout(18000),
-    });
-    if (!r.ok)
-      throw Error(
-        r.status === 403 || r.status === 429
-          ? "GitHub limited requests. Retry later or sign in for a higher limit."
-          : r.status === 422
-            ? "GitHub could not run this search. Try fewer filters."
-            : r.status === 401
-              ? "Please sign out and reconnect GitHub."
-              : "GitHub is unavailable (" + r.status + "). Please retry.",
-      );
-    return r.json();
-  })();
+  const value = load();
   if (cache.size > 500) cache.delete(cache.keys().next().value);
   cache.set(k, { value, until: Date.now() + ttl });
   try {
@@ -50,6 +31,29 @@ async function github(path, s, ttl = 300000) {
     cache.delete(k);
     throw e;
   }
+}
+async function github(path, s, ttl = 300000) {
+  return cached((s.user?.id || 0) + path, ttl, () => requestGitHub(path, s));
+}
+async function requestGitHub(path, s, signal = AbortSignal.timeout(18000)) {
+  const r = await fetch("https://api.github.com/" + path, {
+    headers: {
+      "User-Agent": "MergeWise",
+      ...(s.token ? { Authorization: "Bearer " + s.token } : {}),
+    },
+    signal,
+  });
+  if (!r.ok)
+    throw Error(
+      r.status === 403 || r.status === 429
+        ? "GitHub limited requests. Retry later or sign in for a higher limit."
+        : r.status === 422
+          ? "GitHub could not run this search. Try fewer filters."
+          : r.status === 401
+            ? "Please sign out and reconnect GitHub."
+            : "GitHub is unavailable (" + r.status + "). Please retry.",
+    );
+  return r.json();
 }
 const clean = (x) =>
   String(x || "")
@@ -323,18 +327,15 @@ http
             : null,
         });
       if (path === "/detect" && s.user) {
-        const repos = await github(
-          "users/" + s.user.login + "/repos?sort=pushed&per_page=100",
-          s,
-        );
-        const counts = {};
-        for (const r of repos.filter((r) => !r.fork && r.language))
-          counts[r.language] = (counts[r.language] || 0) + 1;
-        return send(
-          Object.keys(counts)
-            .sort((a, b) => counts[b] - counts[a])
-            .slice(0, 5),
-        );
+        const stack = await cached(s.user.id + "/detect", 1800000, async () => {
+          const repos = await github(
+            "users/" + s.user.login + "/repos?sort=pushed&per_page=100",
+            s,
+          );
+          const signal = AbortSignal.timeout(10000);
+          return detect(repos, (path) => requestGitHub(path, s, signal));
+        });
+        return send(stack);
       }
       if (path === "/search") return send(await search(p, s));
       if (

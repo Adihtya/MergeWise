@@ -1,3 +1,4 @@
+import { detect, frameworks } from "./detect.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -119,7 +120,9 @@ test("MergeWise browser checks", async (t) => {
           json: logged ? { user: { login: "example", id: 42 } } : {},
         }),
       );
-      await p.route("**/detect", (r) => r.fulfill({ json: ["Python", "Go"] }));
+      await p.route("**/detect", (r) =>
+        r.fulfill({ json: ["Python", "Django"] }),
+      );
       await p.route("**/profile", (r) => {
         data = r.request().postDataJSON();
         return r.fulfill({ json: {} });
@@ -135,7 +138,7 @@ test("MergeWise browser checks", async (t) => {
       await p.click("#login");
       await p.click("#out");
       await p.getByText("Sign in with GitHub").waitFor();
-      assert.deepEqual(data.tech, ["Python", "Go"]);
+      assert.deepEqual(data.tech, ["Python", "Django"]);
     },
   );
 });
@@ -155,6 +158,12 @@ test("GitHub login, state validation, session and logout", async (t) => {
       if (url === "https://api.github.com/user" &&
           options.headers.Authorization === "Bearer fake-token")
         return Response.json({login:"demo", id: -1});
+      if (url === "https://api.github.com/users/demo/repos?sort=pushed&per_page=100")
+        return Response.json([{full_name:"demo/web",size:1,language:"TypeScript"}]);
+      if (url === "https://api.github.com/repos/demo/web/git/trees/HEAD?recursive=1")
+        return Response.json({tree:[{type:"blob",path:"web/package.json",size:80,sha:"abc"}]});
+      if (url === "https://api.github.com/repos/demo/web/git/blobs/abc")
+        return Response.json({content:Buffer.from(JSON.stringify({dependencies:{react:"19"}})).toString("base64")});
       throw Error("Unexpected GitHub request");
     };
   `;
@@ -216,6 +225,10 @@ test("GitHub login, state validation, session and logout", async (t) => {
     (await get(callback, pending)).headers.get("location"),
     "/?failed",
   );
+  assert.deepEqual(await (await get("/detect", active)).json(), [
+    "TypeScript",
+    "React",
+  ]);
   const me = async () => (await get("/me", active)).json();
   assert.deepEqual((await me()).user, { login: "demo", id: -1 });
   assert.equal(
@@ -228,4 +241,71 @@ test("GitHub login, state validation, session and logout", async (t) => {
     200,
   );
   assert.equal((await me()).user, undefined);
+});
+
+test("frameworks use declared dependencies, not comments, scripts or lookalikes", () => {
+  assert.deepEqual(
+    frameworks(
+      "requirements.txt",
+      "# Django\nDjango>=4\nfastapi[standard]==1\nflask-admin\nFlask ~= 3\n-r other.txt",
+    ),
+    ["Django", "FastAPI", "Flask"],
+  );
+  assert.deepEqual(
+    frameworks(
+      "package.json",
+      JSON.stringify({
+        scripts: { next: "next" },
+        dependencies: { express: "*", reactive: "*" },
+        devDependencies: { tailwindcss: "*" },
+      }),
+    ),
+    ["Express", "Tailwind"],
+  );
+});
+
+test("detection bounds scans, skips forks and private repos, and counts each project once", async () => {
+  const repos = Array.from({ length: 12 }, (_, i) => ({
+    full_name: "demo/" + i,
+    size: 1,
+    language: ["Python", "JavaScript", "Go", "CSS"][i % 4],
+  }));
+  const scans = [];
+  const result = await detect(
+    [
+      { fork: true, size: 1, language: "Rust" },
+      { private: true, size: 1 },
+      ...repos,
+    ],
+    async (path) => {
+      if (path.includes("/trees/")) {
+        const n = Number(path.split("/")[2]);
+        scans.push(n);
+        if (n > 2) throw Error("unavailable");
+        return {
+          tree: [
+            "package.json",
+            "app/package.json",
+            "node_modules/test/package.json",
+            "bad/package.json",
+          ].map((file, i) => ({
+            type: "blob",
+            size: 32,
+            path: file,
+            sha: String(i),
+          })),
+        };
+      }
+      const dep = path.includes("/0/") ? "vue" : "react";
+      const text = path.endsWith("/3")
+        ? "{"
+        : JSON.stringify({ dependencies: { [dep]: "*" } });
+      return { content: Buffer.from(text).toString("base64") };
+    },
+  );
+  assert.deepEqual(
+    scans,
+    Array.from({ length: 10 }, (_, i) => i),
+  );
+  assert.deepEqual(result, ["Python", "JavaScript", "Go", "React", "Vue"]);
 });
