@@ -3,7 +3,15 @@ import { detectClaims } from "./claims.mjs";
 import { linkedPRs, validIssue } from "./linked.mjs";
 import { githubClient, RateLimit } from "./github.mjs";
 import { detect, frameworks } from "./detect.mjs";
-import { skillMatches, contributionPreferences, availabilityStatus, repositoryInsights, personalizedSummary, shouldShowExplanation, quickWins } from "./explanations.mjs";
+import {
+  skillMatches,
+  contributionPreferences,
+  availabilityStatus,
+  repositoryInsights,
+  personalizedSummary,
+  shouldShowExplanation,
+  quickWins,
+} from "./explanations.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -651,6 +659,28 @@ test("MergeWise browser checks", async (t) => {
       assert.equal(await p.evaluate(() => document.body.scrollWidth), width);
       await p.close();
     });
+  await t.test("Quick Wins navigation and rendered explanations",async()=>{
+    const p=await b.newPage();p.setDefaultTimeout(5000);
+    const profile={tech:["Python"],saved:[],prefs:{q:"",type:"All types",age:"0",sort:"Newest"},developer:{tech:["Python"],first:true,free:true,type:"All types",age:"0",sort:"Newest"}};
+    await p.route("**/me",r=>r.fulfill({json:{user:{id:9,login:"demo"},profile}}));
+    await p.route("**/profile",r=>r.fulfill({json:{}}));
+    await p.route("**/linked",r=>r.fulfill({json:[{count:0,pulls:[],claims:[]}]}));
+    await p.route("**/insights?*",r=>r.fulfill({json:{response:{n:0},review:{n:0},merge:{n:3,h:24},external:{total:0}}}));
+    await p.route("**/search?*",r=>r.fulfill({json:{items:[{repo:"org/repo",repo_language:"Python",number:1,title:"Fix Python",url:"https://github.com/org/repo/issues/1",labels:["good first issue"],matches:["Python"],assigned:0,date:new Date().toISOString(),comments:0}]} }));
+    await p.goto(host);
+    await p.click("#forYou");
+    await p.getByRole("button",{name:"Why this issue?"}).click();
+    await p.getByText("Python is the repository's primary language",{exact:true}).waitFor();
+    await p.getByText("PR merge time: 24 hours",{exact:true}).waitFor();
+    await p.click("#close");
+    await p.click("#quickWins");
+    await p.getByRole("heading",{name:"Quick Wins"}).waitFor();
+    assert.equal(await p.isChecked("#low"),true);
+    await p.getByText(/1 of 1 shown/).waitFor();
+    await p.click("#quickWinsBtn");
+    assert.equal(await p.isChecked("#first"),true);
+    await p.close();
+  });
   await t.test(
     "simulated account detection, profile sync and sign out",
     async () => {
@@ -718,6 +748,11 @@ test("GitHub login, state validation, session and logout", async (t) => {
         return Response.json({tree:[{type:"blob",path:"web/package.json",size:80,sha:"abc"}]});
       if (url === "https://api.github.com/repos/demo/web/git/blobs/abc")
         return Response.json({content:Buffer.from(JSON.stringify({dependencies:{react:"19"}})).toString("base64")});
+      if(url.startsWith("https://api.github.com/search/issues?") && new URL(url).searchParams.get("q").includes("starfixture")){
+        return Response.json({total_count:3,items:[999,1000,0].map((n,i)=>({id:i,repository_url:"https://api.github.com/repos/org/r"+i,number:i+1,title:"x",labels:[],assignees:[],created_at:"2026-01-01",updated_at:"2026-01-01",html_url:"https://github.com/org/r"+i+"/issues/"+(i+1)}))});
+      }
+      if(url==="https://api.github.com/graphql" && JSON.parse(options.body).query.includes("stargazerCount"))
+        return Response.json({data:{r0:{stargazerCount:999},r1:{stargazerCount:1000},r2:null}});
       if(url.startsWith("https://api.github.com/search/issues?")){
         if(new URL(url).searchParams.get("q").includes("Python"))
           return Response.json({items:[],total_count:0});
@@ -791,6 +826,17 @@ test("GitHub login, state validation, session and logout", async (t) => {
     "TypeScript",
     "React",
   ]);
+  await t.test(
+    "discovery checks the star boundary and reports unknown repositories",
+    async () => {
+      const result = await (await get("/search?q=starfixture", active)).json();
+      assert.deepEqual(
+        result.items.map((i) => i.repo),
+        ["org/r1"],
+      );
+      assert.equal(result.partial, true);
+    },
+  );
   await t.test(
     "partial search, cached responses and HTTP retry headers",
     async () => {
@@ -1242,19 +1288,19 @@ test("explanations: skillMatches returns matches for language and keyword", () =
   assert.equal(result.total, 3);
 
   // Check TypeScript match
-  const tsMatch = result.matches.find(m => m.technology === "TypeScript");
+  const tsMatch = result.matches.find((m) => m.technology === "TypeScript");
   assert.ok(tsMatch !== undefined);
   assert.ok(tsMatch.reason.includes("primary language"));
   assert.ok(tsMatch.isLanguageMatch);
 
   // React should match as keyword in issue description
-  const reactMatch = result.matches.find(m => m.technology === "React");
+  const reactMatch = result.matches.find((m) => m.technology === "React");
   assert.ok(reactMatch !== undefined);
   assert.ok(reactMatch.reason.includes("issue"));
   assert.ok(reactMatch.isKeywordMatch);
 
   // Go should not appear in matches
-  const goMatch = result.matches.find(m => m.technology === "Go");
+  const goMatch = result.matches.find((m) => m.technology === "Go");
   assert.ok(goMatch === undefined);
 });
 
@@ -1293,12 +1339,12 @@ test("explanations: contributionPreferences good first issue", () => {
   const developer = { tech: [], prefs: { first: true } };
 
   const result = contributionPreferences(issue, developer);
-  
+
   assert.ok(result !== null);
   assert.equal(result.count, 1);
   assert.equal(result.matched.length, 1);
-  assert.ok(result.matched.some(m => m.key === "first"));
-  assert.ok(result.matched.some(m => m.label.includes("Good first issue")));
+  assert.ok(result.matched.some((m) => m.key === "first"));
+  assert.ok(result.matched.some((m) => m.label.includes("Good first issue")));
 });
 
 test("explanations: contributionPreferences unassigned", () => {
@@ -1317,10 +1363,10 @@ test("explanations: contributionPreferences unassigned", () => {
   const developer = { tech: [], prefs: { free: true } };
 
   const result = contributionPreferences(issue, developer);
-  
+
   assert.ok(result !== null);
   assert.equal(result.count, 1);
-  assert.ok(result.matched.some(m => m.key === "free"));
+  assert.ok(result.matched.some((m) => m.key === "free"));
 });
 
 test("explanations: contributionPreferences age matching", () => {
@@ -1339,10 +1385,10 @@ test("explanations: contributionPreferences age matching", () => {
   const developer = { tech: [], prefs: { age: "7" } };
 
   const result = contributionPreferences(issue, developer);
-  
+
   assert.ok(result !== null);
   assert.equal(result.count, 1);
-  assert.ok(result.matched.some(m => m.label.includes("3 day")));
+  assert.ok(result.matched.some((m) => m.label.includes("3 day")));
 });
 
 test("explanations: contributionPreferences age not matching", () => {
@@ -1361,10 +1407,10 @@ test("explanations: contributionPreferences age not matching", () => {
   const developer = { tech: [], prefs: { age: "7" } };
 
   const result = contributionPreferences(issue, developer);
-  
+
   assert.ok(result !== null);
   // Should have issues, not matched
-  assert.ok(result.issues.some(i => i.includes("30 days")));
+  assert.ok(result.issues.some((i) => i.includes("30 days")));
 });
 
 test("explanations: availabilityStatus unassigned no PRs no claims", () => {
@@ -1377,14 +1423,17 @@ test("explanations: availabilityStatus unassigned no PRs no claims", () => {
     assigned: 0,
     date: new Date().toISOString(),
   };
-  
+
   // When linkedPrs is null and claims is [], the function does NOT return null
   // because ![] is false in JavaScript. Test the actual behavior.
   const result = availabilityStatus(issue, null, []);
-  
+
   // With null linkedPrs and empty claims array, signals will include unassigned
   // but open-prs and claim signals depend on the function logic
-  assert.ok(result !== null, "Should not return null when claims array is provided");
+  assert.ok(
+    result !== null,
+    "Should not return null when claims array is provided",
+  );
   if (result) {
     // Check what signals are present
     assert.ok(Array.isArray(result.signals), "Signals should be an array");
@@ -1401,11 +1450,19 @@ test("explanations: availabilityStatus with open PRs", () => {
     assigned: 1, // has assignee
     date: new Date().toISOString(),
   };
-  
-  const result = availabilityStatus(issue, { count: 1, pulls: [{ number: 1, title: "Fix", isDraft: false }], claims: [] }, []);
-  
+
+  const result = availabilityStatus(
+    issue,
+    {
+      count: 1,
+      pulls: [{ number: 1, title: "Fix", isDraft: false }],
+      claims: [],
+    },
+    [],
+  );
+
   assert.ok(result !== null);
-  assert.ok(result.signals.some(s => s.status.includes("1 open linked")));
+  assert.ok(result.signals.some((s) => s.status.includes("1 open linked")));
 });
 
 test("explanations: availabilityStatus with claims", () => {
@@ -1418,11 +1475,33 @@ test("explanations: availabilityStatus with claims", () => {
     assigned: 0,
     date: new Date().toISOString(),
   };
-  
-  const result = availabilityStatus(issue, { count: 0, pulls: [], claims: [{ author: "alex", active: true, url: "https://github.com/comment", createdAt: new Date().toISOString() }] }, [{ author: "alex", active: true, url: "https://github.com/comment", createdAt: new Date().toISOString() }]);
-  
+
+  const result = availabilityStatus(
+    issue,
+    {
+      count: 0,
+      pulls: [],
+      claims: [
+        {
+          author: "alex",
+          active: true,
+          url: "https://github.com/comment",
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    },
+    [
+      {
+        author: "alex",
+        active: true,
+        url: "https://github.com/comment",
+        createdAt: new Date().toISOString(),
+      },
+    ],
+  );
+
   assert.ok(result !== null);
-  assert.ok(result.signals.some(s => s.status.includes("Possible claim")));
+  assert.ok(result.signals.some((s) => s.status.includes("Possible claim")));
 });
 
 test("explanations: repositoryInsights with sufficient data", () => {
@@ -1434,15 +1513,17 @@ test("explanations: repositoryInsights with sufficient data", () => {
     sample: 5,
     total: 48,
   };
-  
+
   const result = repositoryInsights("org/project", insights);
-  
+
   assert.ok(result !== null);
   assert.equal(result.count, 4);
-  assert.ok(result.sections.some(s => s.label.includes("First response")));
-  assert.ok(result.sections.some(s => s.label.includes("First PR review")));
-  assert.ok(result.sections.some(s => s.label.includes("PR merge time")));
-  assert.ok(result.sections.some(s => s.label.includes("External contributor")));
+  assert.ok(result.sections.some((s) => s.label.includes("First response")));
+  assert.ok(result.sections.some((s) => s.label.includes("First PR review")));
+  assert.ok(result.sections.some((s) => s.label.includes("PR merge time")));
+  assert.ok(
+    result.sections.some((s) => s.label.includes("External contributor")),
+  );
 });
 
 test("explanations: repositoryInsights insufficient data", () => {
@@ -1454,12 +1535,12 @@ test("explanations: repositoryInsights insufficient data", () => {
     sample: 2,
     total: 2,
   };
-  
+
   const result = repositoryInsights("org/project", insights);
-  
+
   assert.ok(result !== null);
   // Should show insufficient data messages
-  assert.ok(result.sections.some(s => s.status === "neutral"));
+  assert.ok(result.sections.some((s) => s.status === "neutral"));
 });
 
 test("explanations: personalizedSummary generates concise text", () => {
@@ -1467,9 +1548,21 @@ test("explanations: personalizedSummary generates concise text", () => {
     count: 3,
     total: 5,
     matches: [
-      { technology: "TypeScript", reason: "TypeScript is the repository's primary language", type: "language" },
-      { technology: "React", reason: "React is mentioned in the issue description", type: "keyword" },
-      { technology: "Tailwind", reason: "Tailwind is mentioned in the issue description", type: "keyword" },
+      {
+        technology: "TypeScript",
+        reason: "TypeScript is the repository's primary language",
+        type: "language",
+      },
+      {
+        technology: "React",
+        reason: "React is mentioned in the issue description",
+        type: "keyword",
+      },
+      {
+        technology: "Tailwind",
+        reason: "Tailwind is mentioned in the issue description",
+        type: "keyword",
+      },
     ],
   };
   const contribData = {
@@ -1492,34 +1585,73 @@ test("explanations: personalizedSummary generates concise text", () => {
   const repoInsights = {
     count: 3,
     sections: [
-      { key: "response", label: "First response", value: "8 hours", status: "positive" },
-      { key: "review", label: "First PR review", value: "1.2 days", status: "positive" },
-      { key: "merge", label: "PR merge time", value: "3.5 days", status: "positive" },
-      { key: "external", label: "External contributor merge rate", value: "77.1% (37/48)", status: "positive" },
+      {
+        key: "response",
+        label: "First response",
+        value: "8 hours",
+        status: "positive",
+      },
+      {
+        key: "review",
+        label: "First PR review",
+        value: "1.2 days",
+        status: "positive",
+      },
+      {
+        key: "merge",
+        label: "PR merge time",
+        value: "3.5 days",
+        status: "positive",
+      },
+      {
+        key: "external",
+        label: "External contributor merge rate",
+        value: "77.1% (37/48)",
+        status: "positive",
+      },
     ],
   };
 
   const summary = personalizedSummary(
-    { repo: "org/project", number: 1, title: "Test issue", body: "Test", labels: [], assigned: 0, date: new Date().toISOString() },
+    {
+      repo: "org/project",
+      number: 1,
+      title: "Test issue",
+      body: "Test",
+      labels: [],
+      assigned: 0,
+      date: new Date().toISOString(),
+    },
     skillData,
     contribData,
     availability,
-    repoInsights
+    repoInsights,
   );
 
   assert.ok(summary.length > 0, "Summary should not be empty");
   // Should be concise - check that it's a string with reasonable length
   assert.ok(typeof summary === "string", "Summary should be a string");
-  assert.ok(summary.length > 0 && summary.length < 500, "Summary should be concise (< 500 chars)");
+  assert.ok(
+    summary.length > 0 && summary.length < 500,
+    "Summary should be concise (< 500 chars)",
+  );
 });
 
 test("explanations: personalizedSummary without developer", () => {
   const summary = personalizedSummary(
-    { repo: "org/project", number: 1, title: "Test issue", body: "Test", labels: [], assigned: 0, date: new Date().toISOString() },
+    {
+      repo: "org/project",
+      number: 1,
+      title: "Test issue",
+      body: "Test",
+      labels: [],
+      assigned: 0,
+      date: new Date().toISOString(),
+    },
     null,
     null,
     null,
-    null
+    null,
   );
 
   assert.ok(summary === "");
@@ -1619,10 +1751,26 @@ test("quickWins: selection selects beginner-friendly issues", () => {
 
   // Mock caches (no linked PRs, no claims)
   const linkedCache = {
-    "https://github.com/org/project1/issues/1": { count: 0, pulls: [], claims: [] },
-    "https://github.com/org/project2/issues/1": { count: 0, pulls: [], claims: [] },
-    "https://github.com/org/project3/issues/1": { count: 0, pulls: [], claims: [] },
-    "https://github.com/org/project4/issues/1": { count: 0, pulls: [], claims: [] },
+    "https://github.com/org/project1/issues/1": {
+      count: 0,
+      pulls: [],
+      claims: [],
+    },
+    "https://github.com/org/project2/issues/1": {
+      count: 0,
+      pulls: [],
+      claims: [],
+    },
+    "https://github.com/org/project3/issues/1": {
+      count: 0,
+      pulls: [],
+      claims: [],
+    },
+    "https://github.com/org/project4/issues/1": {
+      count: 0,
+      pulls: [],
+      claims: [],
+    },
   };
 
   const claimsCache = {
@@ -1640,11 +1788,15 @@ test("quickWins: selection selects beginner-friendly issues", () => {
   assert.ok(result.length >= 1, "Should find at least 1 Quick Wins issue");
 
   // Check that selected issues have good first issue label
-  result.forEach(selected => {
-    assert.ok(selected.issue.labels.includes("good first issue"),
-      "Selected issue should have good first issue label");
-    assert.ok(selected.issue.assigned === 0,
-      "Selected issue should be unassigned");
+  result.forEach((selected) => {
+    assert.ok(
+      selected.issue.labels.includes("good first issue"),
+      "Selected issue should have good first issue label",
+    );
+    assert.ok(
+      selected.issue.assigned === 0,
+      "Selected issue should be unassigned",
+    );
   });
 });
 
@@ -1659,13 +1811,17 @@ test("quickWins: returns null when no issues match", () => {
       labels: ["enhancement"],
       assigned: 0,
       date: new Date().toISOString(),
-    }
+    },
   ];
 
   const developer = { tech: ["JavaScript"], prefs: {} };
 
   const linkedCache = {
-    "https://github.com/org/project/issues/1": { count: 0, pulls: [], claims: [] },
+    "https://github.com/org/project/issues/1": {
+      count: 0,
+      pulls: [],
+      claims: [],
+    },
   };
 
   const claimsCache = {
@@ -1675,5 +1831,39 @@ test("quickWins: returns null when no issues match", () => {
   const result = quickWins(issues, developer, linkedCache, claimsCache);
 
   // Should return null since no good first issue label
-  assert.ok(result === null, "Should return null when no issues have good first issue label");
+  assert.ok(
+    result === null,
+    "Should return null when no issues have good first issue label",
+  );
+});
+
+test("explanations avoid unsupported all-types and unverified claim matches", () => {
+  const issue = {
+    assigned: 0,
+    labels: ["good first issue"],
+    date: new Date().toISOString(),
+    title: "test",
+    body: "",
+  };
+  const pref = contributionPreferences(issue, {
+    prefs: { type: "All types", age: "0", low: true },
+  });
+  assert.deepEqual(pref.matched, []);
+  assert.deepEqual(pref.issues, []);
+  assert.equal(
+    quickWins([issue], null, { [issue.url]: { count: 0 } }, {}),
+    null,
+  );
+  const insights = repositoryInsights("org/repo", {
+    review: { n: 3, h: 72 },
+    merge: { n: 3, h: 24 },
+  });
+  assert.equal(
+    insights.sections.find((x) => x.key === "review").value,
+    "72 hours",
+  );
+  assert.equal(
+    insights.sections.find((x) => x.key === "merge").value,
+    "24 hours",
+  );
 });

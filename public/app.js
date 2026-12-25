@@ -1,3 +1,10 @@
+import {
+  skillMatches,
+  contributionPreferences,
+  availabilityStatus,
+  repositoryInsights,
+  personalizedSummary,
+} from "/explanations.mjs";
 const checks = ["first", "free", "low"];
 const choices = ["type", "age", "sort"];
 const $ = (s) => document.querySelector(s),
@@ -78,14 +85,19 @@ function notify(msg) {
 const md = window.markdownit({ html: false, linkify: true });
 md.renderer.rules.image = (tokens, k) =>
   esc(tokens[k].content || "Image on GitHub");
+let dialogVersion = 0;
 function popup(html, preview = false) {
+  dialogVersion++;
   dialog.classList.toggle("preview", preview);
   dialog.scrollTop = 0;
   el("detail").innerHTML = html;
   dialog.showModal();
   icons();
 }
-el("close").onclick = () => dialog.close();
+el("close").onclick = () => {
+  dialogVersion++;
+  dialog.close();
+};
 async function api(path, data) {
   const r = await fetch(
     "/" + path,
@@ -636,8 +648,9 @@ function showCriteria(d) {
   el("editFeed").textContent = d ? "Edit profile" : "Set up profile";
 }
 function view(tab, alreadySaved = false) {
+  dialogVersion++;
   current = tab;
-  for (const id of ["discover", "forYou", "saved"]) {
+  for (const id of ["discover", "forYou", "saved", "quickWins"]) {
     el(id).classList.toggle("active", id === tab);
     if (id === tab) el(id).setAttribute("aria-current", "page");
     else el(id).removeAttribute("aria-current");
@@ -673,15 +686,29 @@ el("reset").onclick = () => {
   chips();
   load();
 };
-el("quickWinsBtn").onclick = () => {
+const showQuickWins = () => {
+  if (!me.user) {
+    notify("Sign in to check competition signals.");
+    return;
+  }
+  if (current !== "discover") view("discover");
   el("first").checked = true;
   el("free").checked = true;
   if (me.user && el("low")) {
     el("low").checked = true;
   }
   load();
-  notify("Applied Quick Wins filters: Good first issue, Unassigned, Low competition");
+  el("discover").classList.remove("active");
+  el("discover").removeAttribute("aria-current");
+  el("quickWins").classList.add("active");
+  el("quickWins").setAttribute("aria-current", "page");
+  el("heading").textContent = "Quick Wins";
+  notify(
+    "Applied Quick Wins filters: Good first issue, Unassigned, Low competition",
+  );
 };
+el("quickWinsBtn").onclick = showQuickWins;
+el("quickWins").onclick = showQuickWins;
 el("more").onclick = () => load(true);
 el("list").onclick = async (e) => {
   const action = e.target.closest("button")?.dataset.action;
@@ -719,48 +746,54 @@ el("list").onclick = async (e) => {
     const issue = i;
     if (!me.user || !profile.developer) return;
 
-    // Gather data for explanation
+    popup("<h3>Why this issue?</h3><p>Loading explanation…</p>", true);
+    const target = el("detail"),
+      version = dialogVersion,
+      originalProfile = JSON.stringify(profile.developer);
     const ref = issueRef(issue);
-    const linked = await (async () => {
-      try {
-        const result = await fetch("/linked", {
-          method: "POST",
-          headers: {},
-          body: JSON.stringify([ref])
-        });
-        return await result.json();
-      } catch {
-        return [];
-      }
-    })();
-
-    const claims = linked.length > 0 ? linked[0]?.claims : [];
-    const availability = availabilityStatus(issue, linked.length > 0 ? linked[0] : null, claims);
-    const insights = await (async () => {
-      try {
-        const result = await fetch("/insights?" + new URLSearchParams({ repo: issue.repo.split("/").join("/") }), {
-          headers: {}
-        });
-        return await result.json();
-      } catch {
-        return null;
-      }
-    })();
-
+    const linkedResult = linkChecks.get(ref)?.result;
+    const [linkedResponse, insightsResponse] = await Promise.allSettled([
+      linkedResult
+        ? Promise.resolve(linkedResult)
+        : api("linked", [ref]).then((r) => r[0]),
+      api("insights?" + new URLSearchParams({ repo: issue.repo })),
+    ]);
+    if (
+      !dialog.open ||
+      version !== dialogVersion ||
+      originalProfile !== JSON.stringify(profile.developer)
+    )
+      return;
+    const linked =
+      linkedResponse.status === "fulfilled" ? linkedResponse.value : null;
+    const claims = Array.isArray(linked?.claims) ? linked.claims : null;
+    const repoData =
+      insightsResponse.status === "fulfilled" ? insightsResponse.value : null;
     const skillData = skillMatches(issue, profile.developer);
-    const contribData = contributionPreferences(issue, profile.developer);
-    const repoInsights = insights ? repositoryInsights(issue.repo, insights) : null;
-    const summary = personalizedSummary(issue, skillData, contribData, availability, repoInsights);
-
+    const contribData = contributionPreferences(issue, {
+      ...profile.developer,
+      prefs: profile.developer,
+    });
+    const availability = availabilityStatus(issue, linked, claims);
+    const repoInsights = repoData
+      ? repositoryInsights(issue.repo, repoData)
+      : null;
+    const summary = personalizedSummary(
+      issue,
+      skillData,
+      contribData,
+      availability,
+      repoInsights,
+    );
     // Build explanation HTML
     let html = `<div class="explanation-dialog"><h3>Why this issue?</h3>`;
 
     // Skill matches section
     if (skillData && skillData.count > 0) {
       html += `<div class="explanation-section"><h4>Skill matches</h4>`;
-      html += `<p>${skillData.count} of your ${skillData.total} selected skills${skillData.count === 1 ? "" : "s"}</p>`;
-      skillData.matches.slice(0, 3).forEach(m => {
-        html += `<p class="match-reason">${m.reason}</p>`;
+      html += `<p>${skillData.count} of your ${skillData.total} selected skills</p>`;
+      skillData.matches.slice(0, 3).forEach((m) => {
+        html += `<p class="match-reason">${esc(m.reason)}</p>`;
       });
       html += `</div>`;
     }
@@ -768,20 +801,24 @@ el("list").onclick = async (e) => {
     // Contribution preferences section
     if (contribData && contribData.matched.length > 0) {
       html += `<div class="explanation-section"><h4>Contribution preferences</h4>`;
-      contribData.matched.forEach(m => {
-        html += `<p>${m.label}</p>`;
+      contribData.matched.forEach((m) => {
+        html += `<p>${esc(m.label)}</p>`;
       });
       if (contribData.issues.length > 0) {
-        html += `<p class="issue-note">Not matched: ${contribData.issues.join(". ")}.</p>`;
+        html += `<p class="issue-note">Not matched: ${esc(contribData.issues.join(". "))}.</p>`;
       }
       html += `</div>`;
     }
 
+    if (!linked || linked.count == null)
+      html += "<p>Linked pull request data unavailable.</p>";
+    if (!claims) html += "<p>Comment activity unavailable.</p>";
+    if (!repoData) html += "<p>Repository insights unavailable.</p>";
     // Availability section
     if (availability) {
       html += `<div class="explanation-section"><h4>Availability</h4>`;
-      availability.signals.forEach(s => {
-        html += `<p>${s.status}</p>`;
+      availability.signals.forEach((s) => {
+        html += `<p>${esc(s.status)}</p>`;
       });
       html += `</div>`;
     }
@@ -789,20 +826,20 @@ el("list").onclick = async (e) => {
     // Repository insights section
     if (repoInsights && repoInsights.sections.length > 0) {
       html += `<div class="explanation-section"><h4>Repository insights</h4>`;
-      repoInsights.sections.forEach(s => {
-        html += `<p>${s.label}: ${s.value}</p>`;
+      repoInsights.sections.forEach((s) => {
+        html += `<p>${esc(s.label)}: ${esc(s.value)}</p>`;
       });
       html += `</div>`;
     }
 
     // Personalized summary
     if (summary) {
-      html += `<div class="explanation-section"><h4>Summary</h4><p>${summary}</p></div>`;
+      html += `<div class="explanation-section"><h4>Summary</h4><p>${esc(summary)}</p></div>`;
     }
 
     html += `</div>`;
 
-    popup(html, true);
+    target.innerHTML = html;
     icons();
     return;
   }

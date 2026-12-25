@@ -86,6 +86,10 @@ Cached results stay available. If GitHub throttles part of a multi-skill search,
 
 Run `npx playwright install chromium --only-shell` then `npm test`. Browser tests start a local server on port 44173 and intercept GitHub-facing data with deterministic fixtures. Verify live OAuth separately with your own app credentials.
 
+## Discovery star minimum
+
+Issue discovery checks each result's repository and includes only repositories with at least 1,000 stars. Signed-in searches batch these checks through GitHub GraphQL. Guest searches use REST requests, which can be slower and consume more rate-limit quota. Repositories whose star counts cannot be checked are omitted, and partial results are indicated. Pagination applies before the star check, so a page can have few or no qualifying results even when later pages have matches.
+
 ## Recommendation explanations
 
 MergeWise provides detailed explanations for why an issue is recommended to you in the **For You** feed. Select **Why this issue?** on any recommendation card to see:

@@ -2,7 +2,6 @@ import { externalAcceptance } from "./acceptance.mjs";
 import { linkedPRs, validIssue } from "./linked.mjs";
 import { githubClient, RateLimit } from "./github.mjs";
 import { detect, frameworks } from "./detect.mjs";
-import { skillMatches, contributionPreferences, availabilityStatus, repositoryInsights, personalizedSummary, shouldShowExplanation } from "./explanations.mjs";
 import http from "node:http";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -137,17 +136,76 @@ async function search(p, s) {
         all.set(i.id, { ...issue(i), updated: i.updated_at, matches: [] });
       if (r.t) all.get(i.id).matches.push(r.t);
     }
-  const items = [...all.values()].sort((a, b) =>
-    sort === "comments"
-      ? a.comments - b.comments
-      : Date.parse(b[sort === "updated" ? "updated" : "date"]) -
-        Date.parse(a[sort === "updated" ? "updated" : "date"]),
-  );
+  const candidates = [...all.values()];
+  let starUnavailable = false;
+  const repositories = [...new Set(candidates.map((i) => i.repo))];
+  const stars = new Map();
+  const languagesByRepo = new Map();
+  if (s.token) {
+    for (let offset = 0; offset < repositories.length; offset += 40) {
+      const batch = repositories.slice(offset, offset + 40);
+      const query =
+        "query {" +
+        batch
+          .map((repo, index) => {
+            const [owner, name] = repo.split("/");
+            return `r${index}: repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}) { stargazerCount primaryLanguage { name } }`;
+          })
+          .join("\n") +
+        "}";
+      try {
+        const response = await cached(
+          s.user.id + "/stars/" + batch.join(","),
+          1800000,
+          () => requestGitHub("graphql", s, undefined, query),
+        );
+        batch.forEach((repo, index) => {
+          const alias = "r" + index;
+          const value = response.data?.[alias];
+          if (
+            !value ||
+            !Number.isFinite(value.stargazerCount) ||
+            response.errors?.some((e) => !e.path || e.path[0] === alias)
+          ) {
+            starUnavailable = true;
+            return;
+          }
+          stars.set(repo, value.stargazerCount);
+          languagesByRepo.set(repo, value.primaryLanguage?.name || "");
+        });
+      } catch (e) {
+        starUnavailable = true;
+        if (e instanceof RateLimit) limited = e;
+      }
+    }
+  } else {
+    for (const repo of repositories) {
+      try {
+        const metadata = await github("repos/" + repo, s, 1800000);
+        if (!Number.isFinite(metadata.stargazers_count))
+          throw Error("Unknown star count");
+        stars.set(repo, metadata.stargazers_count);
+        languagesByRepo.set(repo, metadata.language || "");
+      } catch (e) {
+        starUnavailable = true;
+        if (e instanceof RateLimit) limited = e;
+      }
+    }
+  }
+  const items = candidates
+    .filter((i) => stars.get(i.repo) >= 1000)
+    .map((i) => ({ ...i, repo_language: languagesByRepo.get(i.repo) }))
+    .sort((a, b) =>
+      sort === "comments"
+        ? a.comments - b.comments
+        : Date.parse(b[sort === "updated" ? "updated" : "date"]) -
+          Date.parse(a[sort === "updated" ? "updated" : "date"]),
+    );
   return {
     items,
     more: page < 50 && results.some((r) => r.total_count > 20 * page),
     retryAt: limited?.until,
-    partial: results.some((r) => r.incomplete_results),
+    partial: starUnavailable || results.some((r) => r.incomplete_results),
   };
 }
 async function insights(repo, s, selected) {
@@ -225,64 +283,11 @@ const files = {
     "node_modules/lucide/dist/umd/lucide.min.js",
     "text/javascript",
   ],
-  "/why": ["public/app.js", "text/javascript"], // Client-side explanation handler
+  "/explanations.mjs": ["explanations.mjs", "text/javascript"],
 };
 
-async function handleWhy(req, s, issueRef) {
-  try {
-    // Get issue data from search results - we need repo, number, title, body, labels
-    const [owner, name, number] = issueRef.split(/[\/#]/);
-    const issueData = await github(`search/issues?q=repo:${owner}/${name}+is:issue+is:open+number:${number}`, s, 90000);
-    if (!issueData?.items?.length) return { error: "Issue not found" };
-    const i = issueData.items[0];
-
-    // Build repo string for linked PRs and insights
-    const repo = `${owner}/${name}`;
-
-    // Get profile from database
-    const profileData = db.prepare("SELECT data FROM profiles WHERE id=?").get(s.user?.id)?.data || "null";
-    const developer = profileData !== "null" ? JSON.parse(profileData).developer || { tech: [], prefs: {} } : { tech: [], prefs: {} };
-
-    // Get linked PRs and claims
-    const linked = await linkedPRs([issueRef], async (query) => {
-      return github(`graphql`, s, 30000)(query);
-    });
-
-    const claims = linked.length > 0 ? linked[0]?.claims : [];
-
-    // Get repository insights (lazy load, passing developer for metrics selection)
-    const insights = await insights(repo, s, developer);
-
-    // Generate explanation data using the pure functions
-    const skillData = skillMatches(
-      { ...issue, repo_language: i.repository?.primaryLanguage?.name || "" },
-      developer
-    );
-
-    const contribData = contributionPreferences(
-      { ...issue, repo_language: i.repository?.primaryLanguage?.name || "" },
-      developer
-    );
-
-    const availability = availabilityStatus(issue, linked.length > 0 ? linked[0] : null, claims);
-    const repoInsights = insights ? repositoryInsights(issue.repo, insights) : null;
-    const summary = personalizedSummary(issue, skillData, contribData, availability, repoInsights);
-
-    return {
-      success: true,
-      skillData,
-      contribData,
-      availability,
-      repoInsights,
-      summary,
-    };
-  } catch (e) {
-    console.error("Why handler error:", e);
-    return { error: "Failed to generate explanation" };
-  }
-}
-
-http.createServer(async (req, res) => {
+http
+  .createServer(async (req, res) => {
     const url = new URL(req.url, origin),
       path = url.pathname,
       p = url.searchParams;
@@ -304,15 +309,6 @@ http.createServer(async (req, res) => {
         const [file, mime] = files[path];
         res.setHeader("Content-Type", mime + "; charset=utf-8");
         return res.end(await readFile(file));
-      }
-      if (path === "/why") {
-        const body = await req.text();
-        const data = JSON.parse(body);
-        const ref = data.ref;
-        const s = sessions.get(req.headers.cookie?.match(/(?:^|; )mw=([a-f0-9]+)/)?.[1]) || {};
-        const result = await handleWhy(req, s, ref);
-        send(result);
-        return;
       }
       const sid = req.headers.cookie?.match(/(?:^|; )mw=([a-f0-9]+)/)?.[1];
       const s = sessions.get(sid) || {};
@@ -465,7 +461,7 @@ http.createServer(async (req, res) => {
       if (path === "/detect" && s.user) {
         const stack = await cached(s.user.id + "/detect", 1800000, async () => {
           const repos = await github(
-            "users/" + s.user.login + "/repos?sort=pushed&per_page=100&stars:>=1000",
+            "users/" + s.user.login + "/repos?sort=pushed&per_page=100",
             s,
           );
           const signal = AbortSignal.timeout(10000);
