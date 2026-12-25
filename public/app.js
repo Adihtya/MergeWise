@@ -725,7 +725,7 @@ el("list").onclick = async (e) => {
       try {
         const result = await fetch("/linked", {
           method: "POST",
-          headers: { "": "" },
+          headers: {},
           body: JSON.stringify([ref])
         });
         return await result.json();

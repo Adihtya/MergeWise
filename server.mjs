@@ -465,7 +465,7 @@ http.createServer(async (req, res) => {
       if (path === "/detect" && s.user) {
         const stack = await cached(s.user.id + "/detect", 1800000, async () => {
           const repos = await github(
-            "users/" + s.user.login + "/repos?sort=pushed&per_page=100",
+            "users/" + s.user.login + "/repos?sort=pushed&per_page=100&stars:>=1000",
             s,
           );
           const signal = AbortSignal.timeout(10000);

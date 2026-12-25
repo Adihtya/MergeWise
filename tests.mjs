@@ -712,6 +712,8 @@ test("GitHub login, state validation, session and logout", async (t) => {
         return Response.json({login:"demo", id: -1});
       if (url === "https://api.github.com/users/demo/repos?sort=pushed&per_page=100")
         return Response.json([{full_name:"demo/web",size:1,language:"TypeScript"}]);
+      if (url === "https://api.github.com/users/demo/repos?sort=pushed&per_page=100&stars:>=1000")
+        return Response.json([{full_name:"demo/web",size:1,language:"TypeScript"}]);
       if (url === "https://api.github.com/repos/demo/web/git/trees/HEAD?recursive=1")
         return Response.json({tree:[{type:"blob",path:"web/package.json",size:80,sha:"abc"}]});
       if (url === "https://api.github.com/repos/demo/web/git/blobs/abc")

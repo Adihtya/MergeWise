@@ -1,0 +1,3 @@
+/*
+  Cache-Control: no-store
+  Content-Security-Policy: default-src 'self'; img-src 'self' https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'
