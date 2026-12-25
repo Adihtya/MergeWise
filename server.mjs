@@ -458,6 +458,58 @@ http
           user: s.user,
           profile: s.user ? readProfile(s.user.id) : null,
         });
+      if (path === "/issue") {
+        const body = await req.text();
+        const data = JSON.parse(body);
+        const ref = data.ref;
+        const s = sessions.get(req.headers.cookie?.match(/(?:^|; )mw=([a-f0-9]+)/)?.[1]) || {};
+        try {
+          // Parse issue reference: org/repo#number
+          const [owner, name, number] = ref.split(/[\/#]/);
+          if (!owner || !name || !number) return send({ error: "Invalid issue reference" });
+
+          // Get issue data from search results
+          const issueData = await github(`search/issues?q=repo:${owner}/${name}+is:issue+is:open+number:${number}`, s, 90000);
+          if (!issueData?.items?.length) return send({ error: "Issue not found" });
+          const i = issueData.items[0];
+
+          // Build issue data structure
+          const issue = {
+            repo: i.repository_url.split("/").slice(-2).join("/"),
+            number: i.number,
+            title: i.title,
+            body: i.body || "",
+            labels: i.labels.map((l) => l.name),
+            comments: i.comments,
+            date: i.created_at,
+            assigned: i.assignees.length,
+            url: i.html_url,
+          };
+
+          // Get linked PRs and claims
+          const linked = await linkedPRs([ref], async (query) => {
+            return github(`graphql`, s, 30000)(query);
+          });
+
+          const claims = linked.length > 0 ? linked[0]?.claims : [];
+
+          // Get repository insights (lazy load)
+          const repo = `${owner}/${name}`;
+          const insights = await insights(repo, s);
+
+          return send({
+            success: true,
+            issue,
+            linkedPrs: linked.length > 0 ? linked[0] : null,
+            claims,
+            insights,
+          });
+        } catch (e) {
+          console.error("Issue handler error:", e);
+          send({ error: "Failed to fetch issue data" });
+        }
+        return;
+      }
       if (path === "/detect" && s.user) {
         const stack = await cached(s.user.id + "/detect", 1800000, async () => {
           const repos = await github(
