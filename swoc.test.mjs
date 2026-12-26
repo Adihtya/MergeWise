@@ -20,19 +20,19 @@ test('official SWOC catalog, bounded issue queries and responsive navigation',as
  assert.equal((await fetch(origin+'/swoc/issues?repo='+repo+'&mode=low')).status,401);
  const page=await (await fetch(origin+'/swoc/issues?repo='+repo+'&mode=uncommented&page=2')).json();
  assert.equal(page.items[0].number,2);assert.equal(page.more,false);
+ const feed=await (await fetch(origin+'/swoc/issues')).json();
+ assert.ok(new Set(feed.items.map(i=>i.repo)).size>1);
+ assert.ok(feed.items.every(i=>catalog.projects.some(p=>p.repo===i.repo)));
  const browser=await chromium.launch();t.after(()=>browser.close());
  for(const width of [390,1280]){
   const page=await browser.newPage({viewport:{width,height:900}});
   await page.goto(origin);
   await page.locator('#swoc').click();
-  await page.locator('#list').getByText('SWOC fixture 1',{exact:true}).waitFor();
+  await page.locator('#list').getByText('SWOC fixture 1',{exact:true}).first().waitFor();
   assert.equal(await page.locator('#swoc').getAttribute('aria-current'),'page');
-  assert.equal(await page.locator('#swocRepo option').count(),catalog.projects.length);
+  assert.equal(await page.locator('#swocRepo').count(),0);
   assert.match(await page.locator('#swocSource').innerText(),new RegExp(catalog.projects.length+' repositories'));
-  await page.locator('#more').click();
-  await page.locator('#list').getByText('SWOC fixture 2',{exact:true}).waitFor();
-  await page.locator('#swocRepo').selectOption(catalog.projects[1].repo);
-  await page.locator('#list').getByText('SWOC fixture 1',{exact:true}).waitFor();
+  assert.equal(await page.locator('.layout').evaluate(el=>getComputedStyle(el).display),'block');
   await page.locator('#swocMode').selectOption('low');
   await page.locator('#list').getByText('Sign in to check competition signals.',{exact:false}).waitFor();
   await page.locator('#discover').click();

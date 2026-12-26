@@ -1436,15 +1436,12 @@ async function load(next = false, alreadySaved = false) {
       if (n !== request) return;
       swocCatalog = catalog;
       el("swocSource").innerHTML = `${esc(catalog.season)} · ${catalog.projects.length} repositories · Snapshot ${esc(catalog.updatedAt.slice(0,10))}. <a href="https://www.swoc.in/projects" target="_blank" rel="noopener noreferrer">Official list</a>`;
-      el("swocRepo").innerHTML = catalog.projects.map(p=>`<option value="${esc(p.repo)}">${esc(p.name)} — ${esc(p.repo)}</option>`).join("");
-      el("swocRepos").innerHTML = catalog.projects.map(p=>`<li><a href="https://github.com/${esc(p.repo)}" target="_blank" rel="noopener noreferrer">${esc(p.name)} · ${esc(p.repo)}</a> — ${esc(p.tech.join(", "))}</li>`).join("");
     } catch (e) {
       if (n === request) {el("list").innerHTML = `<div class="message">${esc(e.message)} <button id="swocRetry">Retry</button></div>`; el("swocRetry").onclick=()=>load();}
       return;
     }
   }
-  if (current === "swoc" && !el("swocRepo").value) { el("list").textContent="No repositories listed yet."; return; }
-  const p = current === "swoc" ? new URLSearchParams({repo:el("swocRepo").value,mode:el("swocMode").value}) : current === "forYou" ? feedParams(profile.developer) : params();
+  const p = current === "swoc" ? new URLSearchParams({mode:el("swocMode").value}) : current === "forYou" ? feedParams(profile.developer) : params();
   if (current === "discover") {
     profile.prefs = Object.fromEntries(p);
     persist(alreadySaved);
@@ -1488,6 +1485,7 @@ async function load(next = false, alreadySaved = false) {
     if (current === "forYou")
       fresh.sort((a, b) => b.matches.length - a.matches.length);
     items.push(...fresh);
+    if (current === "swoc") items.sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
     render();
     el("more").hidden = !r.more;
     if (r.retryAt) showSearchLimit(r.retryAt, next, true);
@@ -1561,7 +1559,7 @@ function view(tab, alreadySaved = false) {
   if (tab === "forYou") showCriteria(profile.developer);
   const searchesTab = tab === "searches";
   $(".layout").hidden = searchesTab;
-  $(".layout").style.display = tab === "saved" ? "block" : "";
+  $(".layout").style.display = ["saved", "swoc"].includes(tab) ? "block" : "";
   $(".layout").style.marginTop = tab !== "discover" ? "30px" : "";
   el("searchesView").hidden = !searchesTab;
   el("heading").textContent = {
@@ -1577,7 +1575,6 @@ function view(tab, alreadySaved = false) {
 }
 for (const id of ["discover", "forYou", "saved", "searches", "swoc"])
   el(id).onclick = () => view(id);
-el("swocRepo").onchange = () => load();
 el("swocMode").onchange = () => load();
 el("editFeed").onclick = editProfile;
 function openFilters(open, focus = true) {

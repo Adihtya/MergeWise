@@ -865,7 +865,7 @@ export async function handler(req, res) {
     if (path === "/swoc") return send(swoc);
     if (path === "/swoc/issues") {
       const repo = p.get("repo");
-      if (!swocRepos.has(repo)) {
+      if (repo && !swocRepos.has(repo)) {
         res.statusCode = 400;
         return send({error: "Choose a repository from the official SWoC list."});
       }
@@ -879,10 +879,31 @@ export async function handler(req, res) {
         res.statusCode = 401;
         return send({error:"Sign in to check competition signals."});
       }
-      const q = "is:public is:issue is:open archived:false repo:" + repo +
+      const base = "is:public is:issue is:open archived:false" +
         (mode === "uncommented" ? " no:assignee comments:0" : mode === "low" ? " no:assignee" : "");
-      const result = await github("search/issues?" + new URLSearchParams({q,sort:"created",order:"desc",per_page:20,page}),s,90000);
-      return send({items:result.items.map(i=>({...issue(i),matches:[]})),more:page*20<Math.min(result.total_count,1000),partial:!!result.incomplete_results});
+      const groups = [];
+      for (const ref of (repo ? [repo] : [...swocRepos])) {
+        if (!groups.length || (base + " " + groups.at(-1).concat("repo:"+ref).join(" ")).length > 240) groups.push([]);
+        groups.at(-1).push("repo:"+ref);
+      }
+      const windows = Math.ceil(groups.length / 4);
+      const offset = ((page - 1) % windows) * 4;
+      const githubPage = Math.floor((page - 1) / windows) + 1;
+      let limited;
+      const results = [];
+      for (const group of groups.slice(offset, offset + 4)) {
+        try { results.push(await github("search/issues?" + new URLSearchParams({q:base+" "+group.join(" "),sort:"created",order:"desc",per_page:20,page:githubPage}),s,90000)); }
+        catch(e) { if (!(e instanceof RateLimit)) throw e; limited=e; break; }
+      }
+      if (!results.length && limited) throw limited;
+      const found = new Map();
+      for (const result of results) for (const row of result.items) {
+        const item = issue(row);
+        if (swocRepos.has(item.repo)) found.set(item.url,{...item,matches:[]});
+      }
+      return send({items:[...found.values()].sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)),
+        more:page<50 && (offset+4<groups.length || results.some(r=>githubPage*20<Math.min(r.total_count,1000))),
+        partial:results.some(r=>r.incomplete_results),...(limited?{retryAt:limited.until}: {})});
     }
     if (path === "/search") return send(await search(p, s));
     if (
