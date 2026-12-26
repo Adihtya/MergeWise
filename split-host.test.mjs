@@ -231,12 +231,20 @@ test(
           },
         });
       });
+      let interrupted = false;
+      await page.route(back + "/session", async (route) => {
+        if (!interrupted) { interrupted = true; await route.abort(); }
+        else await route.continue();
+      });
       await page.goto(front);
       await page
         .locator("#login")
         .filter({ hasText: "Sign in with GitHub" })
         .waitFor();
       await page.locator("#login").click();
+      await page.locator("#toast").filter({hasText: "Reload to retry"}).waitFor();
+      assert.equal(new URL(page.url()).hash, "");
+      await page.reload();
       await page
         .locator("#login")
         .filter({ hasText: "fixture-user" })
