@@ -6,7 +6,7 @@ import {
   repositoryInsights,
   personalizedSummary,
 } from "/explanations.mjs";
-import { highlightText } from "/highlight.js";
+const highlightText = async (...args) => (await import("/highlight.js")).highlightText(...args);
 import {
   MAX_SAVED_SEARCHES,
   findSearchByName,
@@ -333,8 +333,8 @@ async function enhanceCodeBlocks() {
     }),
   );
 }
-async function api(path, data) {
-  const r = await apiRequest(path, data);
+async function api(path, data, signal) {
+  const r = await apiRequest(path, data, signal);
   const json = await r.json();
   if (!r.ok) {
     const hint = json.retryAt
@@ -349,6 +349,9 @@ async function api(path, data) {
   return json;
 }
 let swocCatalog;
+let filterTimer;
+let feedAbort;
+function scheduleFeedLoad() { clearTimeout(filterTimer); filterTimer = setTimeout(() => load(), 180); }
 let discoverBeforeSwoc;
 let swocSettings;
 let lastSearch,
@@ -1054,7 +1057,7 @@ function toggle(t) {
   else if (profile.tech.length < 5) profile.tech.push(t);
   else return notify("Choose up to five technologies.");
   chips();
-  load();
+  scheduleFeedLoad();
 }
 el("chips").onclick = (e) => {
   const b = e.target.closest("button");
@@ -1354,7 +1357,7 @@ function render() {
           ? `<button class="why-btn right" data-action="why" aria-label="Why this issue? ${esc(i.title)}" style="padding: 6px 10px; font-size: 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 7px; color: var(--ink);">${icon("information")} Why?</button>`
           : "";
         const issueLabel = `${esc(i.repo)} #${i.number} ${esc(i.title)}`;
-        return `<article data-index="${k}"><div class="repo row"><img alt="" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} &nbsp; #${i.number}</span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}: ${issueLabel}">${icon("bookmark")}</button></div>
+        return `<article data-index="${k}"><div class="repo row"><img alt="" loading="lazy" decoding="async" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} &nbsp; #${i.number}</span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}: ${issueLabel}">${icon("bookmark")}</button></div>
  <button class="title" data-action="preview">${esc(i.title)}</button>${reason}${speed ? `<div class="reason">Medians · ${speed.matches.get(i.repo)}</div>` : ""}${explanationBtn}<div class="tags">${me.user ? `<span class="pullBadge" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i))}</span>` : ""}${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
  <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics" aria-label="Repository insights for ${esc(i.repo)} (issue #${i.number})">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.repo)} issue #${i.number} on GitHub (opens in a new tab)">GitHub ${icon("arrow-up-right")}</a></div>
  <div class="explanation-section" hidden></div></article>`;
@@ -1405,7 +1408,10 @@ function showSearchLimit(until, next, partial) {
   tick();
 }
 async function load(next = false, alreadySaved = false) {
+  clearTimeout(filterTimer);
   const n = ++request;
+  feedAbort?.abort();
+  const controller = feedAbort = new AbortController();
   clearInterval(limitTimer);
   el("searchLimit").hidden = true;
   el("more").hidden = true;
@@ -1467,7 +1473,7 @@ async function load(next = false, alreadySaved = false) {
   p.delete("low");
   p.set("page", next ? page + 1 : 1);
   try {
-    const r = await api((current === "swoc" ? "swoc/issues?" : "search?") + p);
+    const r = await api((current === "swoc" ? "swoc/issues?" : "search?") + p, undefined, controller.signal);
     if (request !== n) return;
     if (next && !r.retryAt) page++;
     const known = new Map(items.map((i) => [i.url, i]));
@@ -1613,7 +1619,7 @@ el("search").onsubmit = (e) => {
   load();
 };
 for (const id of [...choices, ...checks, ...metrics])
-  el(id).onchange = () => load();
+  el(id).onchange = scheduleFeedLoad;
 el("reset").onclick = () => {
   profile.tech = [];
   for (const s of document.querySelectorAll("select")) s.selectedIndex = 0;
@@ -2338,10 +2344,7 @@ async function init() {
   chips();
   renderSearchesView();
   icons();
-  if (me.user && !p) {
-    await detect();
-    if (request) return;
-  }
-  load();
+  await load();
+  if (me.user && !p) void detect();
 }
 init();

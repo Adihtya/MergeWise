@@ -19,8 +19,9 @@ test('official SWOC catalog, bounded issue queries and responsive navigation',as
  assert.equal((await fetch(origin+'/swoc/issues?repo='+repo+'&mode=bad')).status,400);
  assert.equal((await fetch(origin+'/swoc/issues?repo='+repo+'&mode=low')).status,401);
  const page=await (await fetch(origin+'/swoc/issues?repo='+repo+'&mode=uncommented&page=2')).json();
- assert.equal(page.items[0].number,2);assert.equal(page.more,false);
+ assert.equal(page.items[0].number,2);assert.equal(page.more,true);
  const feed=await (await fetch(origin+'/swoc/issues')).json();
+ assert.equal(feed.items.length,2);
  assert.ok(new Set(feed.items.map(i=>i.repo)).size>1);
  assert.ok(feed.items.every(i=>catalog.projects.some(p=>p.repo===i.repo)));
  const filtered=await (await fetch(origin+'/swoc/issues?'+new URLSearchParams([['q','filter-sentinel'],['tech','JavaScript'],['tech','React'],['free','1'],['first','1'],['type','Bug'],['age','7'],['sort','Updated']]))).json();
@@ -48,7 +49,14 @@ test('official SWOC catalog, bounded issue queries and responsive navigation',as
 
   assert.equal(await page.locator('#swocMode').count(),0);
   if(width===390) await page.locator('#filters').click();
+  const searches=[];
+  page.on('request',r=>{if(r.url().includes('/swoc/issues?'))searches.push(r.url());});
+  const changed=page.waitForResponse(r=>r.url().includes('/swoc/issues?') && new URL(r.url()).searchParams.getAll('tech').length===2);
   await page.locator('#chips').getByRole('button',{name:'Python',exact:true}).click();
+  await page.locator('#chips').getByRole('button',{name:'JavaScript',exact:true}).click();
+  await changed;
+  assert.equal(searches.length,1);
+  await page.locator('#chips').getByRole('button',{name:'JavaScript',exact:true}).click();
   assert.equal(await page.locator('#chips').getByRole('button',{name:'Python',exact:true}).getAttribute('aria-pressed'),'true');
   await page.locator('#type').selectOption('Bug');
   await page.locator('#age').selectOption('7');

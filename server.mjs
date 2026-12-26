@@ -394,7 +394,7 @@ const files = {
     "text/javascript",
   ],
   "/icons.js": [
-    "node_modules/lucide/dist/umd/lucide.min.js",
+    "public/icons.js",
     "text/javascript",
   ],
   "/explanations.mjs": ["explanations.mjs", "text/javascript"],
@@ -895,15 +895,17 @@ export async function handler(req, res) {
         if (!groups.length || (base + " " + groups.at(-1).concat("repo:"+ref).join(" ")).length > 240) groups.push([]);
         groups.at(-1).push("repo:"+ref);
       }
+      const batchSize = 2, perPage = 10;
       const tasks = groups.flatMap(group => (tech.length ? tech : [""]).map(t=>({group,t})));
-      const windows = Math.ceil(tasks.length / 4);
-      const offset = ((page - 1) % windows) * 4;
+      const windows = Math.ceil(tasks.length / batchSize);
+      const offset = ((page - 1) % windows) * batchSize;
       const githubPage = Math.floor((page - 1) / windows) + 1;
       if (githubPage > 50) return send({items:[],more:false});
       let limited;
       const results = [];
-      for (const {group,t} of tasks.slice(offset, offset + 4)) {
-        try { results.push({...await github("search/issues?" + new URLSearchParams({q:[base,matchTech(t),...group].filter(Boolean).join(" "),sort,order:sort==="comments"?"asc":"desc",per_page:20,page:githubPage}),s,90000),t}); }
+      for (const {group,t} of tasks.slice(offset, offset + batchSize)) {
+        if (res.destroyed) return;
+        try { results.push({...await github("search/issues?" + new URLSearchParams({q:[base,matchTech(t),...group].filter(Boolean).join(" "),sort,order:sort==="comments"?"asc":"desc",per_page:perPage,page:githubPage}),s,90000),t}); }
         catch(e) { if (!(e instanceof RateLimit)) throw e; limited=e; break; }
       }
       if (!results.length && limited) throw limited;
@@ -916,7 +918,7 @@ export async function handler(req, res) {
         }
       }
       return send({items:[...found.values()].sort((a,b)=>sort==="comments"?a.comments-b.comments:Date.parse(sort==="updated"?b.updated:b.date)-Date.parse(sort==="updated"?a.updated:a.date)),
-        more:page<5000 && (offset+4<tasks.length || results.some(r=>githubPage*20<Math.min(r.total_count,1000))),
+        more:page<5000 && (offset+batchSize<tasks.length || results.some(r=>githubPage*perPage<Math.min(r.total_count,1000))),
         partial:results.some(r=>r.incomplete_results),...(limited?{retryAt:limited.until}: {})});
     }
     if (path === "/search") return send(await search(p, s));
