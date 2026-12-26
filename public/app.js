@@ -349,6 +349,8 @@ async function api(path, data) {
   return json;
 }
 let swocCatalog;
+let discoverBeforeSwoc;
+let swocSettings;
 let lastSearch,
   refreshing = false,
   editing = false;
@@ -1183,7 +1185,7 @@ function lowCompetition() {
     !!me.user &&
     (current === "discover"
       ? el("low").checked
-      : current === "swoc" ? el("swocMode").value === "low" : current === "forYou" && profile.developer?.low)
+      : current === "swoc" ? el("low").checked : current === "forYou" && profile.developer?.low)
   );
 }
 function competition(issue) {
@@ -1240,8 +1242,8 @@ el("speedFields").innerHTML = metrics
 let speedLimit = 5;
 const histories = new Map();
 function speedFilter(data) {
-  if (current === "swoc") { el("speedSummary").hidden = true; return null; }
-  const prefs = current === "forYou" ? profile.developer : profile.prefs;
+
+  const prefs = current === "swoc" ? Object.fromEntries(params()) : current === "forYou" ? profile.developer : profile.prefs;
   const keys = metrics.filter((k) => Number(prefs?.[k]) > 0);
   el("speedSummary").hidden = true;
   if (current === "saved" || !keys.length || !data.length) return null;
@@ -1441,7 +1443,7 @@ async function load(next = false, alreadySaved = false) {
       return;
     }
   }
-  const p = current === "swoc" ? new URLSearchParams({mode:el("swocMode").value}) : current === "forYou" ? feedParams(profile.developer) : params();
+  const p = current === "forYou" ? feedParams(profile.developer) : params();
   if (current === "discover") {
     profile.prefs = Object.fromEntries(p);
     persist(alreadySaved);
@@ -1485,7 +1487,7 @@ async function load(next = false, alreadySaved = false) {
     if (current === "forYou")
       fresh.sort((a, b) => b.matches.length - a.matches.length);
     items.push(...fresh);
-    if (current === "swoc") items.sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+    if (current === "swoc") items.sort((a,b)=>el("sort").value === "Discussion" ? a.comments-b.comments : Date.parse(el("sort").value === "Updated" ? b.updated : b.date)-Date.parse(el("sort").value === "Updated" ? a.updated : a.date));
     render();
     el("more").hidden = !r.more;
     if (r.retryAt) showSearchLimit(r.retryAt, next, true);
@@ -1545,6 +1547,13 @@ function showCriteria(d) {
 }
 function view(tab, alreadySaved = false) {
   dialogVersion++;
+  if (current === "swoc" && tab !== "swoc") {
+    swocSettings = currentDiscoverSettings();
+    if (discoverBeforeSwoc) applySearchSettings(discoverBeforeSwoc);
+  } else if (current !== "swoc" && tab === "swoc") {
+    discoverBeforeSwoc = currentDiscoverSettings();
+    applySearchSettings(swocSettings || {...discoverBeforeSwoc,first:false,free:false,low:false});
+  }
   current = tab;
   if (tab !== "searches") searchEdit = null;
   for (const id of ["discover", "forYou", "saved", "searches", "quickWins", "swoc"]) {
@@ -1553,13 +1562,13 @@ function view(tab, alreadySaved = false) {
     else el(id).removeAttribute("aria-current");
   }
   for (const x of ["aside", "#hero", "#sort", "#filters"])
-    $(x).hidden = tab !== "discover";
+    $(x).hidden = !["discover","swoc"].includes(tab);
   el("swocPanel").hidden = tab !== "swoc";
   el("feedProfile").hidden = tab !== "forYou";
   if (tab === "forYou") showCriteria(profile.developer);
   const searchesTab = tab === "searches";
   $(".layout").hidden = searchesTab;
-  $(".layout").style.display = ["saved", "swoc"].includes(tab) ? "block" : "";
+  $(".layout").style.display = tab === "saved" ? "block" : "";
   $(".layout").style.marginTop = tab !== "discover" ? "30px" : "";
   el("searchesView").hidden = !searchesTab;
   el("heading").textContent = {
@@ -1575,7 +1584,6 @@ function view(tab, alreadySaved = false) {
 }
 for (const id of ["discover", "forYou", "saved", "searches", "swoc"])
   el(id).onclick = () => view(id);
-el("swocMode").onchange = () => load();
 el("editFeed").onclick = editProfile;
 function openFilters(open, focus = true) {
   const panel = $("aside");
@@ -2095,7 +2103,8 @@ function applyProfile(defaults, alreadySaved = false) {
     profile.prefs = Object.fromEntries(params());
     persist(alreadySaved);
     view("forYou");
-  } else view("discover", alreadySaved);
+  } else if (current === "swoc") load();
+  else view("discover", alreadySaved);
 }
 el("useProfile").onclick = () => applyProfile(profile.developer);
 

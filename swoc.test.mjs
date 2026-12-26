@@ -10,7 +10,7 @@ test('official SWOC catalog, bounded issue queries and responsive navigation',as
  assert.equal(new Set(catalog.projects.map(p=>p.repo.toLowerCase())).size,catalog.projects.length);
  const origin='http://127.0.0.1:44186';
  const repo=catalog.projects[0].repo;
- const stub=`globalThis.fetch=async(url)=>{if(url.startsWith('https://api.github.com/search/issues?')){const p=new URL(url).searchParams;const q=p.get('q');if(q.includes('repo:') && !q.includes('stars:') && p.get('sort')==='created'){const repo=q.match(/repo:([^ ]+)/)[1];return Response.json({total_count:21,items:[{id:1,repository_url:'https://api.github.com/repos/'+repo,number:Number(p.get('page')),title:'SWOC fixture '+p.get('page'),labels:[],comments:0,created_at:'2026-12-01T00:00:00Z',assignees:[],html_url:'https://github.com/'+repo+'/issues/'+p.get('page')}]});}return Response.json({items:[],total_count:0});}throw Error('Unexpected external request');};`;
+ const stub=`globalThis.fetch=async(url)=>{if(url.startsWith('https://api.github.com/search/issues?')){const p=new URL(url).searchParams;const q=p.get('q');if(q.includes('repo:') && !q.includes('stars:') && ['created','updated','comments'].includes(p.get('sort'))){const repo=q.match(/repo:([^ ]+)/)[1];return Response.json({total_count:21,items:[{id:1,repository_url:'https://api.github.com/repos/'+repo,number:Number(p.get('page')),title:q.includes('filter-sentinel')?q:'SWOC fixture '+p.get('page'),labels:[],comments:0,created_at:'2026-12-01T00:00:00Z',assignees:[],html_url:'https://github.com/'+repo+'/issues/'+p.get('page')}]});}return Response.json({items:[],total_count:0});}throw Error('Unexpected external request');};`;
  const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(stub),'server.mjs'],{env:{...process.env,PORT:'44186',APP_URL:origin,BACKEND_URL:'',RENDER_EXTERNAL_URL:'',MERGEWISE_STORAGE:'sqlite',MERGEWISE_DB:':memory:',GITHUB_CLIENT_ID:'',GITHUB_CLIENT_SECRET:''}});
  t.after(()=>child.kill());
  await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw Error('Server startup failed')})]);
@@ -23,6 +23,10 @@ test('official SWOC catalog, bounded issue queries and responsive navigation',as
  const feed=await (await fetch(origin+'/swoc/issues')).json();
  assert.ok(new Set(feed.items.map(i=>i.repo)).size>1);
  assert.ok(feed.items.every(i=>catalog.projects.some(p=>p.repo===i.repo)));
+ const filtered=await (await fetch(origin+'/swoc/issues?'+new URLSearchParams([['q','filter-sentinel'],['tech','JavaScript'],['tech','React'],['free','1'],['first','1'],['type','Bug'],['age','7'],['sort','Updated']]))).json();
+ const title=filtered.items[0].title;
+ for(const fragment of ['filter-sentinel','no:assignee','label:"good first issue"','label:bug','created:>=','language:"JavaScript"']) assert.ok(title.includes(fragment),fragment);
+ assert.ok(filtered.items[0].matches.includes('React'));
  const browser=await chromium.launch();t.after(()=>browser.close());
  for(const width of [390,1280]){
   const page=await browser.newPage({viewport:{width,height:900}});
@@ -32,11 +36,28 @@ test('official SWOC catalog, bounded issue queries and responsive navigation',as
   assert.equal(await page.locator('#swoc').getAttribute('aria-current'),'page');
   assert.equal(await page.locator('#swocRepo').count(),0);
   assert.match(await page.locator('#swocSource').innerText(),new RegExp(catalog.projects.length+' repositories'));
-  assert.equal(await page.locator('.layout').evaluate(el=>getComputedStyle(el).display),'block');
-  await page.locator('#swocMode').selectOption('low');
-  await page.locator('#list').getByText('Sign in to check competition signals.',{exact:false}).waitFor();
+
+  assert.equal(await page.locator('#swocMode').count(),0);
+  if(width===390) await page.locator('#filters').click();
+  await page.locator('#chips').getByRole('button',{name:'Python',exact:true}).click();
+  assert.equal(await page.locator('#chips').getByRole('button',{name:'Python',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.locator('#type').selectOption('Bug');
+  await page.locator('#age').selectOption('7');
+  await page.locator('#sort').selectOption('Updated');
+  await page.locator('#list').getByText('SWOC fixture 1',{exact:true}).first().waitFor();
+  const insightsRequest=page.waitForRequest(r=>r.url().includes('/insights?') && r.url().includes('metrics=response'));
+  await page.locator('#response').selectOption('24');
+  await insightsRequest;
+  await page.locator('#response').selectOption('');
   await page.locator('#discover').click();
   assert.equal(await page.locator('#swocPanel').isHidden(),true);
+  assert.equal(await page.locator('#chips').getByRole('button',{name:'Python',exact:true}).getAttribute('aria-pressed'),'false');
+  assert.equal(await page.locator('#type').inputValue(),'All types');
+  await page.locator('#swoc').click();
+  assert.equal(await page.locator('#type').inputValue(),'Bug');
+  assert.equal(await page.locator('#chips').getByRole('button',{name:'Python',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.locator('#reset').click();
+  assert.equal(await page.locator('#type').inputValue(),'All types');
   await page.close();
  }
 });

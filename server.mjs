@@ -869,7 +869,7 @@ export async function handler(req, res) {
         res.statusCode = 400;
         return send({error: "Choose a repository from the official SWoC list."});
       }
-      const page = Math.min(50, Math.max(1, Number.parseInt(p.get("page"), 10) || 1));
+      const page = Math.min(5000, Math.max(1, Number.parseInt(p.get("page"), 10) || 1));
       const mode = p.get("mode") || "latest";
       if (!["latest", "uncommented", "low"].includes(mode)) {
         res.statusCode = 400;
@@ -879,30 +879,44 @@ export async function handler(req, res) {
         res.statusCode = 401;
         return send({error:"Sign in to check competition signals."});
       }
-      const base = "is:public is:issue is:open archived:false" +
-        (mode === "uncommented" ? " no:assignee comments:0" : mode === "low" ? " no:assignee" : "");
+      const tech = p.getAll("tech").map(clean).filter(Boolean).slice(0,5);
+      const type = {Bug:"bug",Feature:"enhancement",Documentation:"documentation"}[p.get("type")];
+      const age = Number(p.get("age"));
+      const base = ["is:public is:issue is:open archived:false", clean(p.get("q")).slice(0,160),
+        p.has("free") || mode !== "latest" ? "no:assignee" : "",
+        p.has("first") ? 'label:"good first issue"' : "",
+        type ? "label:"+type : "",
+        age > 0 && age <= 365 ? "created:>="+new Date(Date.now()-age*86400000).toISOString() : "",
+        mode === "uncommented" ? "comments:0" : ""].filter(Boolean).join(" ");
+      const sort = {Updated:"updated",Discussion:"comments"}[p.get("sort")] || "created";
+      const matchTech = t => !t ? "" : languages.includes(t) ? 'language:"'+t+'"' : '"'+t+'" in:title,body';
       const groups = [];
       for (const ref of (repo ? [repo] : [...swocRepos])) {
         if (!groups.length || (base + " " + groups.at(-1).concat("repo:"+ref).join(" ")).length > 240) groups.push([]);
         groups.at(-1).push("repo:"+ref);
       }
-      const windows = Math.ceil(groups.length / 4);
+      const tasks = groups.flatMap(group => (tech.length ? tech : [""]).map(t=>({group,t})));
+      const windows = Math.ceil(tasks.length / 4);
       const offset = ((page - 1) % windows) * 4;
       const githubPage = Math.floor((page - 1) / windows) + 1;
+      if (githubPage > 50) return send({items:[],more:false});
       let limited;
       const results = [];
-      for (const group of groups.slice(offset, offset + 4)) {
-        try { results.push(await github("search/issues?" + new URLSearchParams({q:base+" "+group.join(" "),sort:"created",order:"desc",per_page:20,page:githubPage}),s,90000)); }
+      for (const {group,t} of tasks.slice(offset, offset + 4)) {
+        try { results.push({...await github("search/issues?" + new URLSearchParams({q:[base,matchTech(t),...group].filter(Boolean).join(" "),sort,order:sort==="comments"?"asc":"desc",per_page:20,page:githubPage}),s,90000),t}); }
         catch(e) { if (!(e instanceof RateLimit)) throw e; limited=e; break; }
       }
       if (!results.length && limited) throw limited;
       const found = new Map();
       for (const result of results) for (const row of result.items) {
         const item = issue(row);
-        if (swocRepos.has(item.repo)) found.set(item.url,{...item,matches:[]});
+        if (swocRepos.has(item.repo)) {
+          if (!found.has(item.url)) found.set(item.url,{...item,updated:row.updated_at || row.created_at,matches:[]});
+          if(result.t && !found.get(item.url).matches.includes(result.t)) found.get(item.url).matches.push(result.t);
+        }
       }
-      return send({items:[...found.values()].sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)),
-        more:page<50 && (offset+4<groups.length || results.some(r=>githubPage*20<Math.min(r.total_count,1000))),
+      return send({items:[...found.values()].sort((a,b)=>sort==="comments"?a.comments-b.comments:Date.parse(sort==="updated"?b.updated:b.date)-Date.parse(sort==="updated"?a.updated:a.date)),
+        more:page<5000 && (offset+4<tasks.length || results.some(r=>githubPage*20<Math.min(r.total_count,1000))),
         partial:results.some(r=>r.incomplete_results),...(limited?{retryAt:limited.until}: {})});
     }
     if (path === "/search") return send(await search(p, s));
