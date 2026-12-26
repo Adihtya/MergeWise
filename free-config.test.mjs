@@ -66,3 +66,14 @@ test("free deployment package excludes paid compute and credentials and restrict
     /plan: free\s+autoDeployTrigger: [\"']?off[\"']?/,
   );
 });
+
+test("malformed or wrong-project JSON credentials fail without exposing the credential", () => {
+  for (const value of ["private-test-value-not-json", JSON.stringify({project_id:"wrong-project",private_key:"private-test-value"})]) {
+    const result = spawnSync(process.execPath, ["--input-type=module", "-e", "import('./storage/index.mjs').then(m => m.createStore())"], {
+      env: {...process.env, MERGEWISE_STORAGE:"firestore", GCLOUD_PROJECT:"demo-mergewise", FIREBASE_SERVICE_ACCOUNT_JSON:value}, encoding:"utf8",
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Invalid backend service-account configuration/);
+    assert.equal(result.stderr.includes("private-test-value"), false);
+  }
+});

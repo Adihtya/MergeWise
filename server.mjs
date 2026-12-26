@@ -36,8 +36,10 @@ for (const value of [origin, backendOrigin]) {
     throw Error("Hosted origins must use HTTPS.");
 }
 const splitHost = backendOrigin !== origin;
-if (process.env.RENDER && ["APP_URL", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GCLOUD_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS"].some((name) => !process.env[name]))
+if (process.env.RENDER && ["APP_URL", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GCLOUD_PROJECT"].some((name) => !process.env[name]))
   throw Error("Render backend configuration is incomplete.");
+if (process.env.RENDER && !process.env.GOOGLE_APPLICATION_CREDENTIALS && !process.env.FIREBASE_SERVICE_ACCOUNT_JSON)
+  throw Error("Render requires a backend Firestore credential.");
 if (process.env.RENDER && process.env.MERGEWISE_STORAGE !== "firestore")
   throw Error("Render requires Firestore; local disk is ephemeral.");
 const store = await createStore();

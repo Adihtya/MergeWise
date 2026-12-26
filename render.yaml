@@ -24,5 +24,5 @@ services:
         sync: false
       - key: GITHUB_CLIENT_SECRET
         sync: false
-      - key: GOOGLE_APPLICATION_CREDENTIALS
-        value: /etc/secrets/firebase-admin.json
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
