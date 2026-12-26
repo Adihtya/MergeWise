@@ -1946,3 +1946,7 @@ form input:focus-visible {
     min-height: 36px;
   }
 }
+
+.secondary-tools { display:flex; flex-wrap:wrap; align-items:center; gap:12px; border-top:1px solid var(--line); padding-top:18px; padding-bottom:24px; margin-top:24px; font-size:13px; color:var(--muted); }
+.secondary-tools button { display:inline-flex; align-items:center; gap:6px; font-size:13px; }
+.secondary-tools .lucide { width:16px; height:16px; }

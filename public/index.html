@@ -26,14 +26,8 @@
         <nav class="row" aria-label="Primary navigation">
           <button id="discover" class="active" aria-current="page">
             <i data-lucide="compass"></i>Discover</button
-          ><button id="forYou" hidden>
-            <i data-lucide="sparkles"></i>For You</button
           ><button id="saved">
             <i data-lucide="bookmark"></i>Saved <small id="count">0</small>
-          </button>
-          <button id="searches">
-            <i data-lucide="list-filter"></i>Searches
-            <small id="searchCount">0</small>
           </button>
           <button id="quickWins"><i data-lucide="zap"></i>Quick Wins</button>
           <button id="swoc"><i data-lucide="snowflake"></i>SWOC</button>
@@ -253,6 +247,11 @@
         </div>
       </section>
     </main>
+    <footer class="wrap secondary-tools" aria-label="More tools">
+      <span>More tools</span>
+      <button id="forYou" hidden><i data-lucide="sparkles"></i>For You</button>
+      <button id="searches"><i data-lucide="list-filter"></i>Searches <small id="searchCount">0</small></button>
+    </footer>
     <dialog>
       <button id="close" aria-label="Close"><i data-lucide="x"></i></button>
       <div id="detail"></div>

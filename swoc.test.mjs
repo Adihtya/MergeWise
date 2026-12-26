@@ -32,6 +32,8 @@ test('official SWOC catalog, bounded issue queries and responsive navigation',as
  for(const width of [390,1280]){
   const page=await browser.newPage({viewport:{width,height:900}});
   await page.goto(origin);
+  assert.equal(await page.locator('nav #forYou, nav #searches').count(),0);
+  assert.equal(await page.locator('footer #searches').count(),1);
   const discoverBounds=await page.locator('.results').boundingBox();
   await page.locator('#swoc').click();
   await page.locator('#list').getByText('SWOC fixture 1',{exact:true}).first().waitFor();

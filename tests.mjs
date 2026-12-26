@@ -2852,7 +2852,7 @@ test("MergeWise browser checks", async (t) => {
           width <= 760 ? ["A", "DIV", "NAV"] : ["A", "NAV", "DIV"],
         );
         assert.ok(layout.nav.scrollWidth <= layout.nav.clientWidth + 1);
-        assert.ok(layout.nav.buttons.length >= 5);
+        assert.deepEqual(layout.nav.buttons.map(b => b.id), ["discover", "saved", "quickWins", "swoc"]);
         for (const button of layout.nav.buttons) {
           assert.ok(button.left >= -1 && button.right <= width + 1);
           assert.ok(button.height >= 40);
