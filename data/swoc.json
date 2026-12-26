@@ -1,0 +1,2652 @@
+{
+  "source": "https://www.swoc.in/projects",
+  "season": "Season 7 · Winter 2026–27",
+  "updatedAt": "2026-12-26T13:37:17.802Z",
+  "projects": [
+    {
+      "repo": "Manu577228/50-LLD-Problems-Solved",
+      "name": "50 Low-Level Design Problems | Java & Python",
+      "tech": [
+        "Java",
+        "Python",
+        "Object-Oriented Programming (OOP)",
+        "Design Patterns",
+        "Low-Level Design (LLD)",
+        "System Design"
+      ]
+    },
+    {
+      "repo": "Shinraya-Tech-Labs/AgentWatch",
+      "name": "Agent-Watch",
+      "tech": [
+        "Python",
+        "TypeScript",
+        "CSS",
+        "Shell",
+        "JavaScript",
+        "Makefile"
+      ]
+    },
+    {
+      "repo": "vmDeshpande/ai-agent-automation",
+      "name": "Ai Agent Automation Platform",
+      "tech": [
+        "Node.js",
+        "Express",
+        "MongoDB",
+        "Next.js",
+        "React",
+        "TypeScript",
+        "Tailwind CSS",
+        "JWT",
+        "bcrypt",
+        "Axios",
+        "Nodemailer",
+        "Puppeteer",
+        "node-cron",
+        "Multer",
+        "pdf-parse",
+        "PDFKit",
+        "OpenAI API",
+        "Google Gemini API",
+        "Groq API",
+        "Hugging Face API"
+      ]
+    },
+    {
+      "repo": "vib3withsimran/AI-Context-Companion",
+      "name": "AI Context Companion",
+      "tech": [
+        "WXT",
+        "React 18",
+        "TypeScript",
+        "Tailwind CSS",
+        "fflate",
+        "Vitest (Extension)",
+        "Next.js 16",
+        "Framer Motion (Landing)",
+        "Remotion 4 (Video Studio)."
+      ]
+    },
+    {
+      "repo": "imDarshanGK/AI-dev-assistant",
+      "name": "AI-dev-assistant",
+      "tech": [
+        "Python",
+        "FastAPI",
+        "HTML5",
+        "CSS3",
+        "JavaScript",
+        "TypeScript",
+        "Docker",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "sudip-mondal-2002/Amplitron",
+      "name": "Amplitron",
+      "tech": [
+        "C++"
+      ]
+    },
+    {
+      "repo": "A79-ai/ampup-memory",
+      "name": "Ampup Memory",
+      "tech": [
+        "Python",
+        "TypeScript",
+        "Rust"
+      ]
+    },
+    {
+      "repo": "anyfile-converter/Anyfile-Converter",
+      "name": "AnyFile Converter",
+      "tech": [
+        "Rust",
+        "React.js",
+        "Typescript"
+      ]
+    },
+    {
+      "repo": "surjeetkumar8006/apexhire",
+      "name": "APEXHIRE",
+      "tech": [
+        "MERN"
+      ]
+    },
+    {
+      "repo": "darshi1337/apogee",
+      "name": "apogee",
+      "tech": [
+        "JavaScript (ES Modules)",
+        "HTML / CSS (Vanilla",
+        "no framework)",
+        "Vite 8",
+        "Node.js 22",
+        "MLC WebLLM (WebGPU)",
+        "Ollama",
+        "llama.cpp (llama-server)"
+      ]
+    },
+    {
+      "repo": "anubhab7105/Assembly",
+      "name": "Assembly",
+      "tech": [
+        "Next.js",
+        "React",
+        "TypeScript",
+        "Tailwind CSS",
+        "Python",
+        "FastAPI",
+        "Tauri",
+        "SQLite",
+        "IndexedDB",
+        "LocalStorage",
+        "AI Model APIs (Gemini",
+        "Groq",
+        "OpenRouter",
+        "Cerebras",
+        "Mistral",
+        "NVIDIA",
+        "Hugging Face)"
+      ]
+    },
+    {
+      "repo": "parnikachoudhary/AST",
+      "name": "AST Codebase Mapper",
+      "tech": [
+        "Go",
+        "C++",
+        "Tree-sitter",
+        "Static Analysis",
+        "Graphviz",
+        "CLI"
+      ]
+    },
+    {
+      "repo": "VJLIVE/Athletix",
+      "name": "Athletix",
+      "tech": [
+        "Flutter",
+        "Firebase",
+        "Gemini API",
+        "Google Maps SDK",
+        "Google Cloud Functions"
+      ]
+    },
+    {
+      "repo": "CoderSoham345/Mumbai_commute-disruption",
+      "name": "AURA Commute Intelligence",
+      "tech": [
+        "React",
+        "TypeScript",
+        "Vite",
+        "Node.js (GET /api/health",
+        "POST /api/analyze)",
+        ".ics (iCalendar) export",
+        "WhatsApp-formatted summaries",
+        "npm",
+        "ESLint (npm run lint)",
+        "automated tests (npm test)",
+        "Vercel"
+      ]
+    },
+    {
+      "repo": "deep-sengupta/AuthForge",
+      "name": "AuthForge",
+      "tech": [
+        "Go",
+        "Burp Suite",
+        "HTTP",
+        "YAML",
+        "JWT",
+        "Graphviz DOT"
+      ]
+    },
+    {
+      "repo": "siddu-k/bashmanager",
+      "name": "Bash Manager",
+      "tech": [
+        "Python",
+        "Flask",
+        "JavaScript",
+        "HTML5",
+        "CSS3",
+        "Server-Sent Events (SSE)",
+        "JSON",
+        "psutil",
+        "Git",
+        "GitHub REST API"
+      ]
+    },
+    {
+      "repo": "DiyaGhorpade/BasketWise",
+      "name": "BasketWise",
+      "tech": [
+        "JavaScript/React",
+        "Node.js/Express",
+        "MongoDB"
+      ]
+    },
+    {
+      "repo": "TarunyaProgrammer/Dynamic_Island",
+      "name": "Beacon - Dynamic Island (ElectronApp)",
+      "tech": [
+        "Electron",
+        "TypeScript",
+        "React 19",
+        "Vite",
+        "SQLite (better-sqlite3)"
+      ]
+    },
+    {
+      "repo": "7-Blocks/BluePrint",
+      "name": "BluePrint",
+      "tech": [
+        "Next.js (App Router)",
+        "React",
+        "TypeScript",
+        "Tailwind CSS",
+        "shadcn/ui",
+        "Framer Motion",
+        "Lucide React",
+        "React Flow (@xyflow/react)",
+        "Zustand",
+        "dnd-kit",
+        "ELK.js",
+        "html-to-image",
+        "Motion"
+      ]
+    },
+    {
+      "repo": "d1vyom/BreakLab",
+      "name": "BreakLab",
+      "tech": [
+        "JavaScript",
+        "TypeScript",
+        "React",
+        "HTML",
+        "CSS",
+        "Vite",
+        "Node.js",
+        "Vitest",
+        "Python",
+        "Playwright",
+        "CodeMirror",
+        "WebAssembly (QuickJS)",
+        "Zod",
+        "Git",
+        "Github Actions"
+      ]
+    },
+    {
+      "repo": "darshan2456/C_DSA_interactive_suite",
+      "name": "C_DSA_interactive_suite",
+      "tech": [
+        "C",
+        "Linux",
+        "CMake",
+        "GDB",
+        "Valgrind"
+      ]
+    },
+    {
+      "repo": "BekkamMallishwari/CampusConnect",
+      "name": "CampusConnect",
+      "tech": [
+        "React",
+        "TypeScript",
+        "Vite",
+        "Tailwind CSS",
+        "Node.js",
+        "Express.js",
+        "MongoDB",
+        "Socket.IO",
+        "JWT",
+        "Google OAuth",
+        "Cloudinary",
+        "Razorpay",
+        "OpenAI API"
+      ]
+    },
+    {
+      "repo": "arpit2006/CampussCompass",
+      "name": "CampussCompass",
+      "tech": [
+        "Node.js",
+        "Express.js",
+        "EJS",
+        "JavaScript",
+        "SQLite",
+        "PostgreSQL",
+        "Sequelize",
+        "HTML/CSS"
+      ]
+    },
+    {
+      "repo": "vanshika114/blocks",
+      "name": "CertifyX",
+      "tech": [
+        "React",
+        "Vite",
+        "TypeScript",
+        "Tailwind CSS",
+        "Solidity",
+        "Hardhat",
+        "ethers.js",
+        "MetaMask",
+        "SHA-256",
+        "Google Apps Script",
+        "Google Sheets",
+        "Ethereum-compatible Blockchain Testnet"
+      ]
+    },
+    {
+      "repo": "darshi1337/chopstick-rl",
+      "name": "Chopstick",
+      "tech": [
+        "Python",
+        "PyTorch",
+        "Gymnasium",
+        "Unity 6 (C)",
+        "Blender",
+        "Unity PhysX",
+        "NumPy",
+        "Matplotlib",
+        "TensorBoard",
+        "PyYAML",
+        "pytest",
+        "uv",
+        "UDP (Python–Unity communication)"
+      ]
+    },
+    {
+      "repo": "ChurchCRM/CRM",
+      "name": "ChurchCRM",
+      "tech": [
+        "PHP",
+        "JavaScript"
+      ]
+    },
+    {
+      "repo": "Shubham-cyber-prog/CivicBridge",
+      "name": "CivicBridge",
+      "tech": [
+        "React.js",
+        "Vite",
+        "JavaScript",
+        "Tailwind CSS",
+        "React Router",
+        "Axios",
+        "Node.js",
+        "Express.js",
+        "MongoDB",
+        "Mongoose",
+        "JWT",
+        "Multer",
+        "Recharts",
+        "Lucide React"
+      ]
+    },
+    {
+      "repo": "Sievehouse/cncf-lens",
+      "name": "cncf-lens",
+      "tech": [
+        "GO",
+        "CLI",
+        "Kubernetes",
+        "CNCF"
+      ]
+    },
+    {
+      "repo": "someonekilledhasu/code-bloom",
+      "name": "Code Bloom",
+      "tech": [
+        "JavaScript",
+        "CSS",
+        "HTML",
+        "Node.js"
+      ]
+    },
+    {
+      "repo": "KanishJebaMathewM/Codrawithm",
+      "name": "Codrawithm",
+      "tech": [
+        "React",
+        "TypeScript",
+        "JavaScript",
+        "HTML",
+        "CSS",
+        "Canvas API"
+      ]
+    },
+    {
+      "repo": "devlup-labs/CogniOS",
+      "name": "CogniOS",
+      "tech": [
+        "Python",
+        "Linux (/proc",
+        "sysfs",
+        "PSI)",
+        "psutil",
+        "SQLite",
+        "Pandas",
+        "NumPy",
+        "scikit-learn",
+        "XGBoost",
+        "Streamlit",
+        "Plotly",
+        "LLM APIs (Groq",
+        "Gemini",
+        "Ollama)",
+        "systemd",
+        "Bash",
+        "PySide6 (Qt)",
+        "SQLAlchemy",
+        "Matplotlib"
+      ]
+    },
+    {
+      "repo": "Harsh-Codes-77/Collab_OS",
+      "name": "Collab_OS",
+      "tech": [
+        "HTML",
+        "CSS",
+        "JAVASCRIPT",
+        "REACT-JS"
+      ]
+    },
+    {
+      "repo": "piyusshhjangid/collabspace",
+      "name": "CollabSpace",
+      "tech": [
+        "React",
+        "TypeScript",
+        "JavaScript",
+        "Node.js",
+        "Express.js",
+        "PostgreSQL",
+        "Prisma ORM",
+        "Redis",
+        "BullMQ",
+        "Socket.IO",
+        "JWT",
+        "OAuth 2.0",
+        "Tailwind CSS",
+        "Vite",
+        "Docker",
+        "Playwright",
+        "GitHub API",
+        "Google Gemini API"
+      ]
+    },
+    {
+      "repo": "Jagrit-2007/configguard",
+      "name": "ConfigGuard",
+      "tech": [
+        "Python 3.10+",
+        "PyYAML",
+        "pytest",
+        "Ruff",
+        "Git",
+        "GitHub",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "ramnnn2006/constare",
+      "name": "Constare",
+      "tech": [
+        "Python",
+        "Shell",
+        "TOML",
+        "Bubblewrap",
+        "pytest",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "Facelessism/cradle",
+      "name": "Cradle",
+      "tech": [
+        "HTML",
+        "CSS",
+        "Javascript",
+        "NODE.js"
+      ]
+    },
+    {
+      "repo": "sreerevanth/Credsbanking",
+      "name": "Credsbanking",
+      "tech": [
+        "Python",
+        "Dockerfile"
+      ]
+    },
+    {
+      "repo": "parth-khera/CRICKET_VISION_INTELL_SYSTEM_GDG",
+      "name": "Cricket Vision",
+      "tech": [
+        "Python",
+        "Gemini API",
+        "OpenCV",
+        "HTML",
+        "CSS",
+        "JavaScript",
+        "NumPy",
+        "Pandas"
+      ]
+    },
+    {
+      "repo": "adityalenova/cyrus",
+      "name": "CYRUS",
+      "tech": [
+        "React",
+        "Drizzle",
+        "Postgress Sql",
+        "Vite",
+        "Node",
+        "Hugging Face",
+        "Talwand css",
+        "Typescript",
+        "Javascript"
+      ]
+    },
+    {
+      "repo": "Subhash21022/DataSentry",
+      "name": "DataSentry",
+      "tech": [
+        "React",
+        "TypeScript",
+        "Tailwind CSS",
+        "Recharts",
+        "Python",
+        "FastAPI",
+        "Pydantic",
+        "Uvicorn",
+        "Scikit-learn",
+        "PyOD",
+        "Pandas",
+        "NumPy",
+        "SciPy CLI",
+        "Typer",
+        "Pytest",
+        "Docker",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "Ecosystem-Architects/DevBridge",
+      "name": "DevBridge",
+      "tech": [
+        "Auth",
+        "Realtime",
+        "Edge Functions"
+      ]
+    },
+    {
+      "repo": "affanraza84/devdocs-intelligence",
+      "name": "DevDocs Intelligence",
+      "tech": [
+        "Nextjs",
+        "Typescript",
+        "MongoDB",
+        "Sanity",
+        "Gemini"
+      ]
+    },
+    {
+      "repo": "deepikagandla7456/devfabric",
+      "name": "DevFabric",
+      "tech": [
+        "Python",
+        "React",
+        "TypeScript",
+        "Rust",
+        "JavaScript",
+        "AI/LLM Integration",
+        "REST APIs"
+      ]
+    },
+    {
+      "repo": "Harsh63870/Devlog",
+      "name": "DevLog AI",
+      "tech": [
+        "JavaScript",
+        "Node.js",
+        "Express.js",
+        "Git",
+        "AI/LLM",
+        "REST API"
+      ]
+    },
+    {
+      "repo": "ramazon07-cmd/django-csv-preflight",
+      "name": "Django CSV Preflight",
+      "tech": [
+        "Python",
+        "Django"
+      ]
+    },
+    {
+      "repo": "pratyushjha06/Dockfleet",
+      "name": "Dockfleet",
+      "tech": [
+        "Python",
+        "FastAPI",
+        "Typer",
+        "SQLite",
+        "PyYAML",
+        "Pydantic",
+        "Docker CLI",
+        "Alpine.js",
+        "Tailwind CSS"
+      ]
+    },
+    {
+      "repo": "mithun-srinivas/DoxDock",
+      "name": "DoxDock",
+      "tech": [
+        "JavaScript"
+      ]
+    },
+    {
+      "repo": "KanishJebaMathewM/DSA_Studio",
+      "name": "DSA Studio",
+      "tech": [
+        "TypeScript",
+        "React.js",
+        "Tailwind CSS",
+        "TanStack Router",
+        "Three.js",
+        "Supabase",
+        "Vite"
+      ]
+    },
+    {
+      "repo": "om-dev007/Velnixa-Backend",
+      "name": "E-commerce",
+      "tech": [
+        "TypeScript",
+        "Node.js",
+        "Express.js"
+      ]
+    },
+    {
+      "repo": "TGW-Innovators/EventBuddy-TGW",
+      "name": "EventBuddy",
+      "tech": [
+        "React",
+        "JavaScript",
+        "Vite",
+        "Tailwind CSS",
+        "Node.js",
+        "Express.js",
+        "MongoDB",
+        "Mongoose",
+        "Socket.IO",
+        "JWT",
+        "Passport.js",
+        "OAuth 2.0",
+        "Cloudinary",
+        "OpenAI SDK",
+        "OpenRouter API",
+        "Axios",
+        "React Router",
+        "GSAP",
+        "Framer Motion",
+        "Nodemailer"
+      ]
+    },
+    {
+      "repo": "DarkMortal/Expression-Evaluator",
+      "name": "Expression Evaluator",
+      "tech": [
+        "Java",
+        "Java-docs",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "devloperdevesh/FaultPlane",
+      "name": "FaultPlane",
+      "tech": [
+        "TypeScript",
+        "Go",
+        "Shell",
+        "Python",
+        "C",
+        "CSS"
+      ]
+    },
+    {
+      "repo": "S3DFX-CYBER/FindMyGSoC",
+      "name": "FindMyGSoC",
+      "tech": [
+        "HTML",
+        "CSS",
+        "JavaScript"
+      ]
+    },
+    {
+      "repo": "sidhvik17/flashkv",
+      "name": "FlashKV",
+      "tech": [
+        "Java"
+      ]
+    },
+    {
+      "repo": "Khushi1310-nayak/focusync",
+      "name": "Focusync",
+      "tech": [
+        "React",
+        "TypeScript",
+        "Tailwind CSS",
+        "Recharts",
+        "Gemini API",
+        "GitHub API",
+        "Google Cloud Run"
+      ]
+    },
+    {
+      "repo": "voidswift/Forge-Lens",
+      "name": "Forge-Lens",
+      "tech": [
+        "Next.js 14 (App Router)",
+        "PostgreSQL",
+        "Drizzle ORM",
+        "Inngest",
+        "Turborepo",
+        "Clerk"
+      ]
+    },
+    {
+      "repo": "PratikWani8/ForgeSphere",
+      "name": "ForgeSphere",
+      "tech": [
+        "Typescript",
+        "React",
+        "Node.js",
+        "Express.js",
+        "MongoDB",
+        "Python",
+        "Fastapi",
+        "Docker"
+      ]
+    },
+    {
+      "repo": "sujxxl/Formpilot",
+      "name": "FormPilot",
+      "tech": [
+        "JavaScript",
+        "TypeScript",
+        "Chrome Extension API",
+        "Gemini API",
+        "Web APIs"
+      ]
+    },
+    {
+      "repo": "pacocartones/free-llm-api-hub",
+      "name": "free-llm-api-hub",
+      "tech": [
+        "JavaScript",
+        "Node.js",
+        "HTML",
+        "CSS",
+        "JSON Schema",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "jpdevhub/FreshScanAi",
+      "name": "FreshScanAi",
+      "tech": [
+        "React",
+        "supabase",
+        "Hugging Face",
+        "Pytorch"
+      ]
+    },
+    {
+      "repo": "hitakshijoshi20072911/FrostLine",
+      "name": "Frostline Arena",
+      "tech": [
+        "C++",
+        "CMake",
+        "Python",
+        "FastAPI",
+        "SQLAlchemy",
+        "JavaScript",
+        "HTML",
+        "CSS",
+        "Docker",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "darshan2456/Games",
+      "name": "Games",
+      "tech": [
+        "C++",
+        "Raylib",
+        "Make",
+        "CMake",
+        "Valgrind",
+        "GDB"
+      ]
+    },
+    {
+      "repo": "Purujith-Kadekar/GazeFocus-App",
+      "name": "GazeFocus-App",
+      "tech": [
+        "Next.js",
+        "React",
+        "TypeScript",
+        "Tailwind CSS",
+        "shadcn/ui",
+        "Supabase",
+        "PostgreSQL",
+        "NextAuth.js",
+        "MediaPipe",
+        "Zustand",
+        "TanStack Query",
+        "Firebase"
+      ]
+    },
+    {
+      "repo": "modi-meet/Ghanti-agent",
+      "name": "Ghanti agent",
+      "tech": [
+        "FastAPI",
+        "Python",
+        "React",
+        "gemini",
+        "Agentic AI",
+        "AI agents",
+        "Voice agent"
+      ]
+    },
+    {
+      "repo": "LakshitaAgg15/GiftMyWay",
+      "name": "GiftMyWay",
+      "tech": [
+        "HTML",
+        "CSS",
+        "JS"
+      ]
+    },
+    {
+      "repo": "Kuldeeep18/gitcompare",
+      "name": "gitCompare",
+      "tech": [
+        "python",
+        "html",
+        "css",
+        "typescript",
+        "javascript"
+      ]
+    },
+    {
+      "repo": "parnikachoudhary/GitExplore-Hub",
+      "name": "GitExplore-Hub",
+      "tech": [
+        "JavaScript",
+        "HTML5",
+        "CSS3",
+        "GitHub REST API"
+      ]
+    },
+    {
+      "repo": "Sandipxg/Github_analyzer",
+      "name": "Github analyzer",
+      "tech": [
+        "react",
+        "typescript"
+      ]
+    },
+    {
+      "repo": "roshankumar0036singh/gographctx",
+      "name": "gographctx",
+      "tech": [
+        "Go",
+        "Tree-sitter",
+        "MCP",
+        "fsnotify",
+        "zstd",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "pyarchana/gopher",
+      "name": "Gopher",
+      "tech": [
+        "Python 3.11+",
+        "FastMCP",
+        "httpx",
+        "pytest",
+        "GitHub REST API",
+        "Ollama"
+      ]
+    },
+    {
+      "repo": "Sievehouse/gpu-lens",
+      "name": "gpu-lens",
+      "tech": [
+        "Go",
+        "Python",
+        "TypeScript",
+        "CSS",
+        "JavaScript"
+      ]
+    },
+    {
+      "repo": "ZainabTravadi/HackRadar",
+      "name": "HackRadar",
+      "tech": [
+        "TypeScript",
+        "Node.js",
+        "Express",
+        "React",
+        "Vite",
+        "PostgreSQL",
+        "Web Scraping",
+        "REST API"
+      ]
+    },
+    {
+      "repo": "AnthropicBots/hiero-bot-py",
+      "name": "hiero-bot-py",
+      "tech": [
+        "Python",
+        "FAST API",
+        "HTML",
+        "CSS"
+      ]
+    },
+    {
+      "repo": "jayraj175coder/HireSenseAi",
+      "name": "HireSense AI",
+      "tech": [
+        "React.js",
+        "Vite",
+        "TailwindCSS",
+        "React Router DOM",
+        "Axios",
+        "Framer Motion",
+        "Node.js",
+        "Express.js",
+        "MongoDB Atlas",
+        "Mongoose",
+        "JWT",
+        "Multer",
+        "Gemini API",
+        "OpenAI API"
+      ]
+    },
+    {
+      "repo": "AnthropicBots/compressor",
+      "name": "Huffman Compressor",
+      "tech": [
+        "JavaScript",
+        "HTML",
+        "CSS",
+        "C++",
+        "Go"
+      ]
+    },
+    {
+      "repo": "dmitriy-iliyov/idempify",
+      "name": "idempify",
+      "tech": [
+        "Spring Boot",
+        "Java",
+        "PostgreSQL",
+        "Redis",
+        "HTTP",
+        "gRPC"
+      ]
+    },
+    {
+      "repo": "ManthanSiroya/ImpactHub",
+      "name": "ImpactHub",
+      "tech": [
+        "React",
+        "TypeScript",
+        "JavaScript",
+        "Vite",
+        "HTML5",
+        "CSS3",
+        "React Router",
+        "Framer Motion",
+        "Lucide React",
+        "Font Awesome",
+        "Git",
+        "GitHub",
+        "Offline-First",
+        "Disaster Management",
+        "Social Impact",
+        "NGO Management",
+        "Volunteer Management",
+        "Smart Resource Allocation",
+        "Data Visualization",
+        "Geospatial Visualization"
+      ]
+    },
+    {
+      "repo": "srnsksyp/integra-ai",
+      "name": "integra-ai",
+      "tech": [
+        "Next.js",
+        "TypeScript",
+        "React",
+        "Tailwind CSS",
+        "PostgreSQL",
+        "Neon",
+        "Drizzle ORM",
+        "Shadcn/UI",
+        "OpenAI Realtime API",
+        "Stream Video SDK",
+        "Stream Chat SDK",
+        "Inngest",
+        "tRPC"
+      ]
+    },
+    {
+      "repo": "Shade555/InterBrew",
+      "name": "InterBrew",
+      "tech": [
+        "Next.js",
+        "React",
+        "TypeScript",
+        "JavaScript",
+        "Tailwind CSS",
+        "Supabase",
+        "PostgreSQL",
+        "Groq AI",
+        "Three.js",
+        "React Three Fiber",
+        "ReactFlow",
+        "Motion",
+        "Node.js",
+        "Resend",
+        "ESLint"
+      ]
+    },
+    {
+      "repo": "Padmini0/campus-accessibility-tracker",
+      "name": "JKLUSugam",
+      "tech": [
+        "React.js",
+        "JavaScript",
+        "HTML5",
+        "CSS3",
+        "Supabase",
+        "PostgreSQL",
+        "Supabase Auth",
+        "Row Level Security (RLS)",
+        "role-based access control",
+        "Vercel",
+        "Git and GitHub"
+      ]
+    },
+    {
+      "repo": "kalamiohq/kalamio",
+      "name": "Kalamio",
+      "tech": [
+        "JavaScript",
+        "React",
+        "Vite",
+        "Tailwind CSS",
+        "Tiptap",
+        "TanStack Query",
+        "Node.js",
+        "Express.js",
+        "MongoDB",
+        "Redis",
+        "Socket.io",
+        "AWS S3",
+        "Docker",
+        "Google Cloud"
+      ]
+    },
+    {
+      "repo": "nxn0/kamkontroller",
+      "name": "kamkontroller",
+      "tech": [
+        "C++",
+        "Qt 6"
+      ]
+    },
+    {
+      "repo": "karmacircleCommunity/KarmaCircle",
+      "name": "KarmaCircle",
+      "tech": [
+        "React",
+        "Typescript",
+        "GSAP",
+        "Cypress",
+        "Node",
+        "Express",
+        "MongoDB"
+      ]
+    },
+    {
+      "repo": "eeshwarantharan/kerb",
+      "name": "kerb",
+      "tech": [
+        "JavaScript",
+        "Shell",
+        "Rust"
+      ]
+    },
+    {
+      "repo": "Muneer320/klicky",
+      "name": "Klicky",
+      "tech": [
+        "Rust",
+        "Swift",
+        "QML",
+        "JavaScript",
+        "HTML",
+        "CSS"
+      ]
+    },
+    {
+      "repo": "StackFox/LabStash",
+      "name": "LabStash",
+      "tech": [
+        "Next.js",
+        "FastAPI",
+        "PostgreSQL",
+        "Redis"
+      ]
+    },
+    {
+      "repo": "simplyvardaan/Launchly",
+      "name": "Launchly",
+      "tech": [
+        "Next.js",
+        "React",
+        "TypeScript",
+        "Tailwind CSS",
+        "Framer Motion",
+        "Zustand",
+        "Radix UI",
+        "Node.js"
+      ]
+    },
+    {
+      "repo": "Kuldeeep18/LeadOrbit",
+      "name": "LeadOrbit",
+      "tech": [
+        "Python",
+        "Django",
+        "Django REST Framework",
+        "React",
+        "JavaScript",
+        "PostgreSQL",
+        "Celery",
+        "Redis",
+        "Bootstrap",
+        "Twilio API",
+        "Gmail API",
+        "Google OAuth"
+      ]
+    },
+    {
+      "repo": "udaycodespace/learnhub",
+      "name": "LearnHub",
+      "tech": [
+        "MongoDB",
+        "Express.js",
+        "React",
+        "Node.js",
+        "Vite",
+        "Docker"
+      ]
+    },
+    {
+      "repo": "darshi1337/leaventex",
+      "name": "LeaVenTex",
+      "tech": [
+        "Lean 4",
+        "LaTeX",
+        "Lake (Lean Build System)",
+        "Formal Methods",
+        "Theorem Proving"
+      ]
+    },
+    {
+      "repo": "Pranav-IIITM/LFX-org-finder",
+      "name": "LFX Mentorship Finder",
+      "tech": [
+        "HTML5",
+        "CSS3",
+        "JavaScript",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "libr-forum/libr",
+      "name": "Libr",
+      "tech": [
+        "TypeScript",
+        "Golang",
+        "Node.js",
+        "P2P",
+        "Distributed Systems",
+        "Cryptography"
+      ]
+    },
+    {
+      "repo": "libredb/libredb-studio",
+      "name": "LibreDB Studio",
+      "tech": [
+        "TypeScript",
+        "Next.js 16",
+        "React 19",
+        "Bun",
+        "Tailwind CSS 4",
+        "Monaco Editor",
+        "Docker",
+        "Helm / Kubernetes",
+        "LLM / Ollama / OpenAI",
+        "Sqlite",
+        "PostgreSQL",
+        "SQL"
+      ]
+    },
+    {
+      "repo": "vishnukothakapu/linkid",
+      "name": "LinkID",
+      "tech": [
+        "Next.js",
+        "TypeScript",
+        "React",
+        "Tailwind CSS",
+        "PostgreSQL",
+        "Prisma",
+        "NextAuth.js"
+      ]
+    },
+    {
+      "repo": "PIYUSH-NEXTGEN/Manabi",
+      "name": "MANABI",
+      "tech": [
+        "Fastapi",
+        "Typescript",
+        "Vite",
+        "React 18",
+        "pytest + vitest",
+        "Postgre Sql",
+        "Github OAuth"
+      ]
+    },
+    {
+      "repo": "Mayur51015/Mavi-AstroVision",
+      "name": "Mavi AstroVision",
+      "tech": [
+        "HTML",
+        "CSS",
+        "JavaScript",
+        "React.js",
+        "Node.js",
+        "Express.js",
+        "MongoDB",
+        "Git",
+        "GitHub",
+        "REST API"
+      ]
+    },
+    {
+      "repo": "Mayur51015/MavaiBids",
+      "name": "Mavi-Bids",
+      "tech": [
+        "React 19",
+        "Vite",
+        "Tailwind CSS (v4)",
+        "React Router DOM (v7)",
+        "Lucide React",
+        "Axios",
+        "Socket.io Client",
+        "React Hot Toast",
+        "Node.js",
+        "Express.js (REST API)",
+        "Socket.io (WebSockets)",
+        "MongoDB with Mongoose ODM",
+        "Security & Auth",
+        "JSON Web Tokens (JWT)",
+        "Bcrypt password hashing",
+        "State & Context",
+        "React Context (AuthContext",
+        "SocketContext",
+        "ThemeContext)."
+      ]
+    },
+    {
+      "repo": "Mayur51015/Mavi-Linking",
+      "name": "Mavi-Linking",
+      "tech": [
+        "React.js",
+        "Vite",
+        "Tailwind CSS",
+        "Node.js",
+        "Express.js",
+        "MongoDB Atlas",
+        "Mongoose",
+        "JWT",
+        "bcryptjs",
+        "REST APIs",
+        "GitHub API",
+        "LeetCode integration",
+        "GraphQL APIs",
+        "Developer profile analysis",
+        "skill-gap detection",
+        "personalized recommendations",
+        "recruiter intelligence",
+        "Axios",
+        "Vercel (frontend)",
+        "Render (backend)"
+      ]
+    },
+    {
+      "repo": "rehan1020/MCP-India-Stack",
+      "name": "MCP-India-Stack",
+      "tech": [
+        "python"
+      ]
+    },
+    {
+      "repo": "sreerevanth/MEOWCODE",
+      "name": "MEOW CODE",
+      "tech": [
+        "Next.js",
+        "React",
+        "TypeScript",
+        "Tailwind CSS",
+        "Node.js",
+        "FastAPI",
+        "PostgreSQL",
+        "Supabase",
+        "Prisma",
+        "OAuth 2.0",
+        "WebAuthn / Passkeys",
+        "WebSockets / SSE",
+        "IndexedDB",
+        "SQLite",
+        "Redis",
+        "BullMQ",
+        "AI Provider APIs / Official Integrations",
+        "OpenAI",
+        "Anthropic",
+        "Google Gemini"
+      ]
+    },
+    {
+      "repo": "Mimir-nest/mimir-nest",
+      "name": "Mimir-nest",
+      "tech": [
+        "Next.js",
+        "React",
+        "TypeScript",
+        "Tailwind CSS",
+        "Node.js",
+        "Express.js"
+      ]
+    },
+    {
+      "repo": "Yashraj-Jangra/MindSpace-intelligent-knowledge-workspace",
+      "name": "MindSpace",
+      "tech": [
+        "TypeScript",
+        "JavaScript",
+        "PostgreSQL",
+        "Docker"
+      ]
+    },
+    {
+      "repo": "Sakshamxx/ModelX",
+      "name": "ModelX",
+      "tech": [
+        "React",
+        "TypeScript",
+        "Python",
+        "FastAPI",
+        "Machine Learning",
+        "Generative AI",
+        "Large Language Models (LLMs)",
+        "Retrieval-Augmented Generation (RAG)",
+        "REST APIs",
+        "Git",
+        "GitHub"
+      ]
+    },
+    {
+      "repo": "devloperdevesh/Modern-Production-Research",
+      "name": "Modern-Production-Research",
+      "tech": [
+        "Python",
+        "Rust",
+        "C"
+      ]
+    },
+    {
+      "repo": "Arxana04/Morphora",
+      "name": "Morphora",
+      "tech": [
+        "TypeScrip",
+        "React",
+        "Three.js",
+        "Vite",
+        "Node.js",
+        "pnpm",
+        "Vitest",
+        "Playwright"
+      ]
+    },
+    {
+      "repo": "Arshgill01/Multimodal-AI-Triage-Assistant",
+      "name": "Multimodal AI Triage Assistant",
+      "tech": [
+        "Python",
+        "Rust",
+        "TypeScript",
+        "FastAPI",
+        "Axum",
+        "Next.js",
+        "LightGBM"
+      ]
+    },
+    {
+      "repo": "GianlucaBave/murmury",
+      "name": "Murmury",
+      "tech": [
+        "Python",
+        "PySide6 (Qt)",
+        "Swift",
+        "MLX / Whisper",
+        "Ollama / LM Studio"
+      ]
+    },
+    {
+      "repo": "Shinraya-Tech-Labs/mycelium",
+      "name": "MYCELIUM",
+      "tech": [
+        "python",
+        "typescript",
+        "shell",
+        "dockerfile",
+        "css",
+        "makefile",
+        "mako"
+      ]
+    },
+    {
+      "repo": "Saransh-Jainbu/NestNAS",
+      "name": "NestNAS",
+      "tech": [
+        "Go",
+        "JavaScript",
+        "Java (Android)",
+        "Next.js",
+        "React",
+        "TypeScript",
+        "GitHub Actions",
+        "Vercel"
+      ]
+    },
+    {
+      "repo": "Kuldeeep18/NextHireAi",
+      "name": "NextHireAi",
+      "tech": [
+        "python",
+        "flask",
+        "html",
+        "css",
+        "js"
+      ]
+    },
+    {
+      "repo": "shashankkshyp/Nexus",
+      "name": "Nexus",
+      "tech": [
+        "Next.js 16 (App Router",
+        "Turbopack)",
+        "React 19",
+        "TypeScript"
+      ]
+    },
+    {
+      "repo": "MeridionLabs/NodeFlow",
+      "name": "NodeFlow",
+      "tech": [
+        "HTML5",
+        "CSS3",
+        "JavaScript (ES6+)",
+        "Node.js",
+        "Vitest",
+        "GitHub Actions",
+        "GitHub Pages",
+        "TypeScript",
+        "React",
+        "Vite",
+        "Docker",
+        "Playwright"
+      ]
+    },
+    {
+      "repo": "novaserve-cloud/novaserve",
+      "name": "NovaServe",
+      "tech": [
+        "Node.js",
+        "TypeScript",
+        "NestJS",
+        "Docker",
+        "AWS",
+        "Serverless",
+        "REST API",
+        "CLI"
+      ]
+    },
+    {
+      "repo": "Jagriti-student/NyayLens",
+      "name": "NyayLens",
+      "tech": [
+        "Python",
+        "FastAPI",
+        "React",
+        "JavaScript",
+        "Firebase",
+        "Generative AI"
+      ]
+    },
+    {
+      "repo": "deep-sengupta/OAuth-Consent-Diff",
+      "name": "OAuth Consent Diff",
+      "tech": [
+        "JavaScript",
+        "HTML",
+        "CSS",
+        "OAuth 2.0",
+        "Chrome Extension API",
+        "Manifest V3",
+        "Service Workers"
+      ]
+    },
+    {
+      "repo": "dmitriy-iliyov/oncebox",
+      "name": "oncebox",
+      "tech": [
+        "Java",
+        "Spring Boot",
+        "Apache Kafka",
+        "RabbitMQ",
+        "PostgreSQL",
+        "MySQL",
+        "Oracle",
+        "Redis",
+        "Docker",
+        "Maven"
+      ]
+    },
+    {
+      "repo": "praveenscience/One-File-Tools",
+      "name": "One File Tools",
+      "tech": [
+        "CSS",
+        "HTML",
+        "JavaScript",
+        "Node JS"
+      ]
+    },
+    {
+      "repo": "DarkMortal/Online-IDE",
+      "name": "Online IDE",
+      "tech": [
+        "Node.js",
+        "React typescript",
+        "Firebase",
+        "Docker"
+      ]
+    },
+    {
+      "repo": "VenkatasaiM07/Online-Examination-using-face-recognition-system",
+      "name": "Online-Examination-using-face-recognition-system",
+      "tech": [
+        "Python",
+        "Flask",
+        "OpenCV",
+        "MediaPipe",
+        "HTML",
+        "CSS",
+        "JavaScript",
+        "REST API"
+      ]
+    },
+    {
+      "repo": "maverickaayush/ONUS",
+      "name": "ONUS",
+      "tech": [
+        "Python",
+        "FastAPI",
+        "Next.js",
+        "TypeScript",
+        "Celery",
+        "Redis",
+        "PostgreSQL",
+        "Docker",
+        "Ollama",
+        "Qwen 2.5",
+        "OWASP ZAP",
+        "Nuclei",
+        "Nmap",
+        "FFUF",
+        "Nikto"
+      ]
+    },
+    {
+      "repo": "DivyashreeR008/Open-Agents",
+      "name": "Open Agents",
+      "tech": [
+        "JavaScript",
+        "React",
+        "Vite",
+        "Tailwind CSS",
+        "Supabase",
+        "Vitest",
+        "Node.js"
+      ]
+    },
+    {
+      "repo": "sanjana2505006/Open-Source-Contribution-Tracker",
+      "name": "Open Source Contribution Tracker",
+      "tech": [
+        "TypeScript"
+      ]
+    },
+    {
+      "repo": "vacanza/holidays",
+      "name": "Open World Holidays Framework",
+      "tech": [
+        "Python",
+        "PyTest"
+      ]
+    },
+    {
+      "repo": "nandinigoyaldev/Open-Source-Contribution-Atelier",
+      "name": "Open-source-contribution-atelier",
+      "tech": [
+        "react js",
+        "typescript",
+        "vite",
+        "tailwind",
+        "redux",
+        "Django",
+        "jwt",
+        "python",
+        "web sockets",
+        "postreSQL",
+        "SQL",
+        "Docker"
+      ]
+    },
+    {
+      "repo": "ali0786mehdi/OpenFlow",
+      "name": "OpenFlow",
+      "tech": [
+        "Next.js",
+        "TypeScript",
+        "React",
+        "Tailwind CSS",
+        "shadcn/ui",
+        "Node.js",
+        "Express.js",
+        "PostgreSQL",
+        "Prisma",
+        "Redis",
+        "Docker",
+        "GitHub Actions",
+        "Python"
+      ]
+    },
+    {
+      "repo": "sTUNTOW/openhalal",
+      "name": "OpenHalal",
+      "tech": [
+        "Python",
+        "JavaScript",
+        "JSON",
+        "Regular expressions",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "arcphantom-opensource/OpenOrigin",
+      "name": "OpenOrigin",
+      "tech": [
+        "Python",
+        "Typer",
+        "SQLite",
+        "SHA-256",
+        "JSON Schema",
+        "pytest",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "sohmxdd/Origin",
+      "name": "Origin",
+      "tech": [
+        "Python",
+        "Agentic Memory",
+        "Pydantic",
+        "Typer",
+        "Rich",
+        "Textual",
+        "SQLite",
+        "PyYAML",
+        "MCP Python SDK (FastMCP)",
+        "Git",
+        "GitHub Actions",
+        "Jinja2",
+        "pytest (+ pytest-cov",
+        "pytest-textual-snapshot",
+        "Hypothesis)",
+        "mypy",
+        "ruff"
+      ]
+    },
+    {
+      "repo": "OSS-Globe/events",
+      "name": "OSS Events",
+      "tech": [
+        "Next.js",
+        "react",
+        "CSS"
+      ]
+    },
+    {
+      "repo": "OWASP/Nest",
+      "name": "OWASP Nest",
+      "tech": [
+        "Python/Django",
+        "TypeScript/NextJS",
+        "Docker",
+        "Terraform",
+        "AWS"
+      ]
+    },
+    {
+      "repo": "TheVicky1/Pact_OS",
+      "name": "PACT_OS",
+      "tech": [
+        "Next.js",
+        "React.js",
+        "TypeScript",
+        "Tailwind CSS",
+        "Supabase",
+        "PostgreSQL",
+        "REST APIs",
+        "Analytics & Data Visualization"
+      ]
+    },
+    {
+      "repo": "aashu2006/PARO-STUDIO",
+      "name": "Paro Studio",
+      "tech": [
+        "React",
+        "JavaScript",
+        "Tailwind CSS",
+        "Node.js",
+        "MongoDB",
+        "Vercel"
+      ]
+    },
+    {
+      "repo": "harshdwivediiiii/pathfinder-ai",
+      "name": "Pathfinder-AI",
+      "tech": [
+        "Next.js",
+        "React",
+        "TypeScript",
+        "Tailwind CSS",
+        "Prisma",
+        "PostgreSQL (Neon)",
+        "Clerk",
+        "Google Gemini API"
+      ]
+    },
+    {
+      "repo": "rameest2277/peerlearn",
+      "name": "PeerLearn",
+      "tech": [
+        "React",
+        "JavaScript",
+        "HTML",
+        "CSS",
+        "Supabase",
+        "AI Agent",
+        "Bolt"
+      ]
+    },
+    {
+      "repo": "pranshu05/pgQuant",
+      "name": "pgQuant",
+      "tech": [
+        "Rust",
+        "pgrx"
+      ]
+    },
+    {
+      "repo": "Sara-Thakur/Phishing-Detection",
+      "name": "Phishing Detection",
+      "tech": [
+        "TypeScript",
+        "Next.js",
+        "Prisma",
+        "CSS",
+        "JavaScript",
+        "React"
+      ]
+    },
+    {
+      "repo": "youngoat911/pinakin",
+      "name": "Pinakin",
+      "tech": [
+        "Rust",
+        "Javascript",
+        "Shell",
+        "HTML"
+      ]
+    },
+    {
+      "repo": "GEARdHAX/polyspan",
+      "name": "Polyspan",
+      "tech": [
+        "Python",
+        "SQLite",
+        "Gmail API",
+        "Google Sheets API",
+        "Electron",
+        "React",
+        "TypeScript",
+        "Node.js"
+      ]
+    },
+    {
+      "repo": "sudheervallandas/predict-then-compile",
+      "name": "predict-then-compile",
+      "tech": [
+        "Python",
+        "CLI",
+        "pytest",
+        "OpenAI Agents",
+        "LangChain",
+        "CrewAI",
+        "MCP"
+      ]
+    },
+    {
+      "repo": "Eshita-Badhe/PrepIQ",
+      "name": "PrepIQ",
+      "tech": [
+        "HTML5",
+        "CSS3",
+        "JavaScript (ES6)",
+        "Python",
+        "Flask REST APIs",
+        "Supabase (PostgreSQL)",
+        "MySQL"
+      ]
+    },
+    {
+      "repo": "tanveer-arch/promptdrift",
+      "name": "promptdrift",
+      "tech": [
+        "Python",
+        "Pydantic",
+        "Typer",
+        "HTTPX",
+        "Jinja2",
+        "PyYAML",
+        "SQLite",
+        "Pytest",
+        "Ruff",
+        "GitHub Actions",
+        "OpenAI-compatible APIs",
+        "Ollama"
+      ]
+    },
+    {
+      "repo": "sreerevanth/Pulse-ai",
+      "name": "Pulse AI",
+      "tech": [
+        "html",
+        "css",
+        "javascript",
+        "python"
+      ]
+    },
+    {
+      "repo": "Joydeep2005Banik/Purru",
+      "name": "Purru",
+      "tech": [
+        "Rust",
+        "Linux",
+        "Wayland",
+        "X11",
+        "Windows",
+        "Win32",
+        "D-Bus",
+        "macOS",
+        "AppKit",
+        "Shell",
+        "Python",
+        "HTML",
+        "CSS",
+        "JavaScript",
+        "Git",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "BHUVANSH855/PyRift",
+      "name": "PyRift",
+      "tech": [
+        "Python",
+        "CPython",
+        "PyPy"
+      ]
+    },
+    {
+      "repo": "KartikeyG-world/pycode-intelligence-workbench",
+      "name": "Python Code Intelligence & Performance Workbench",
+      "tech": [
+        "Python",
+        "FastAPI",
+        "Uvicorn",
+        "Pydantic",
+        "SQLAlchemy",
+        "Alembic",
+        "PostgreSQL",
+        "SQLite",
+        "Node.js",
+        "Next.js",
+        "React",
+        "TypeScript",
+        "Tailwind CSS",
+        "Monaco Editor",
+        "React Flow",
+        "Recharts"
+      ]
+    },
+    {
+      "repo": "phravins/QuantumBilling",
+      "name": "QuantumBilling",
+      "tech": [
+        "Elixir",
+        "Phoenix",
+        "Phoenix LiveView",
+        "PostgreSQL",
+        "Oban"
+      ]
+    },
+    {
+      "repo": "Quantumx-fn/QxBench",
+      "name": "QxBench",
+      "tech": [
+        "Python",
+        "Typescript",
+        "C"
+      ]
+    },
+    {
+      "repo": "Suvanwita/ReadForAll",
+      "name": "ReadForAll",
+      "tech": [
+        "React",
+        "TypeScript",
+        "Vite",
+        "Tailwind CSS",
+        "Vitest"
+      ]
+    },
+    {
+      "repo": "rhalbhavi/Road-Incident-Detection-and-SMS-Alert-System",
+      "name": "Real-Time Road Incident Detection and Alert System",
+      "tech": [
+        "Python",
+        "HTML/CSS",
+        "OpenCV",
+        "YOLO",
+        "T5 / Transformers",
+        "Flask",
+        "Twilio",
+        "MongoDB"
+      ]
+    },
+    {
+      "repo": "ankit2738/RecallOps-AI",
+      "name": "RecallOPS AI",
+      "tech": [
+        "React.js",
+        "TypeScript",
+        "Vite",
+        "Tailwind CSS",
+        "Recharts",
+        "Python",
+        "FastAPI",
+        "REST APIs",
+        "Groq API",
+        "Hindsight AI Memory",
+        "Band Agents",
+        "Pytest",
+        "Git",
+        "GitHub",
+        "npm"
+      ]
+    },
+    {
+      "repo": "AkshayHaldar/ReconGrid-AI",
+      "name": "ReconGrid AI",
+      "tech": [
+        "Next.js",
+        "TypeScript",
+        "FastAPI",
+        "Python",
+        "PostgreSQL",
+        "SQLAlchemy",
+        "Tailwind CSS",
+        "Razorpay API",
+        "Docker"
+      ]
+    },
+    {
+      "repo": "Viranshul-P/repoherd",
+      "name": "repoherd",
+      "tech": [
+        "TypeScript",
+        "JavaScript",
+        "Node.js",
+        "GitHub Actions",
+        "GitHub API",
+        "Octokit",
+        "Zod",
+        "Vitest",
+        "esbuild",
+        "GitHub Codespaces"
+      ]
+    },
+    {
+      "repo": "YASHK-arch/RepoOwl-extension",
+      "name": "RepoOwl-extension",
+      "tech": [
+        "JavaScript",
+        "TypeScript",
+        "PostgreSQL",
+        "HTML",
+        "CSS"
+      ]
+    },
+    {
+      "repo": "mansiverma897993/ReRu",
+      "name": "ReRu",
+      "tech": [
+        "Rust",
+        "Python TCP/IP",
+        "RESP2",
+        "Cargo",
+        "GitHub Actions",
+        "Redis CLI"
+      ]
+    },
+    {
+      "repo": "respawnsaad/respawnsaad-skills",
+      "name": "RespawnSaad Skills",
+      "tech": [
+        "Markdown",
+        "Python",
+        "AI agents",
+        "Claude Code",
+        "Codex"
+      ]
+    },
+    {
+      "repo": "Aamodx6/review-agent",
+      "name": "Review Agent",
+      "tech": [
+        "Python",
+        "TypeScript"
+      ]
+    },
+    {
+      "repo": "caveman210/Sadbox",
+      "name": "Sadbox",
+      "tech": [
+        "C++",
+        "Meson",
+        "Nix",
+        "bubblewrap"
+      ]
+    },
+    {
+      "repo": "Bappaditya-kuilya/ScopeGate",
+      "name": "ScopeGate",
+      "tech": [
+        "Rust",
+        "Axum",
+        "Cedar Policy",
+        "Biscuit Auth",
+        "SQLite",
+        "PostgreSQL",
+        "Redis",
+        "React",
+        "TypeScript",
+        "Vite",
+        "Python",
+        "Docker",
+        "Model Context Protocol (MCP)"
+      ]
+    },
+    {
+      "repo": "pujaak/screen-usage-tracker",
+      "name": "Screen Usage Tracker",
+      "tech": [
+        "Python"
+      ]
+    },
+    {
+      "repo": "SentralLabs/Sentra",
+      "name": "Sentra",
+      "tech": [
+        "Typescirpt",
+        "Authentication",
+        "Security",
+        "JWT",
+        "React"
+      ]
+    },
+    {
+      "repo": "notsomohit/Shade",
+      "name": "Shade",
+      "tech": [
+        "Next.js",
+        "Node.js",
+        "Express",
+        "TypeScript",
+        "Client-side HTML5 Canvas",
+        "vector manipulation pipeline"
+      ]
+    },
+    {
+      "repo": "nem-web/smart-attendance",
+      "name": "Smart Attendance System",
+      "tech": [
+        "React",
+        "Tailwind CSS",
+        "FastAPI",
+        "MediaPipe",
+        "MongoDB"
+      ]
+    },
+    {
+      "repo": "harishajay2007/Smart-factory-",
+      "name": "Smart factory",
+      "tech": [
+        "C++",
+        "Python",
+        "EmbeddedC",
+        "MQTT",
+        "HTML",
+        "CSS",
+        "JavaScrit",
+        "Firebase",
+        "JSON"
+      ]
+    },
+    {
+      "repo": "Kuldeeep18/Smart-Link-Intelligence",
+      "name": "Smart Link Intelligence",
+      "tech": [
+        "Python",
+        "Hyml",
+        "Css"
+      ]
+    },
+    {
+      "repo": "Monoartiam99/SolarPole",
+      "name": "SolarPole",
+      "tech": [
+        "React.js / Next.js",
+        "Tailwind CSS",
+        "Node.js",
+        "Express.js",
+        "Python",
+        "NASA solar/climate datasets",
+        "Vercel",
+        "Geolocation and solar/climate data APIs"
+      ]
+    },
+    {
+      "repo": "vishaanthramu/Sortix-Smart-Bin",
+      "name": "Sortix",
+      "tech": [
+        "Raspberry Pi 4 (main controller)",
+        "USB webcam (image capture)",
+        "MG996R servo (tilt/dump)",
+        "Slotted photo-interrupter (home sensor)",
+        "3mm acrylic (chute and housing)",
+        "Python",
+        "OpenCV (frame capture and preprocessing)",
+        "ONNX Runtime (model inference)",
+        "Custom-trained ML classifier",
+        "RPi GPIO control for motors and sensors"
+      ]
+    },
+    {
+      "repo": "nishtha-agarwal-211/SOS_System-of-Support",
+      "name": "SOS: System of Support",
+      "tech": [
+        "React.js (React 19)",
+        "TypeScript",
+        "Vite",
+        "Vanilla CSS",
+        "Progressive Web App (PWA)",
+        "Service Workers",
+        "Web Audio API",
+        "LocalStorage"
+      ]
+    },
+    {
+      "repo": "dmitriy-iliyov/spring-idempotency",
+      "name": "spring-idempotency",
+      "tech": [
+        "Spring Boot",
+        "Java",
+        "Apache Kafka",
+        "PostgreSQL",
+        "Redis",
+        "HTTP"
+      ]
+    },
+    {
+      "repo": "zuhalsicim/sql-rewrite-scorecard",
+      "name": "SQL Rewrite Scorecard",
+      "tech": [
+        "Python",
+        "SQL",
+        "Lean 4",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "parth-patel010/StorByte",
+      "name": "StorByte",
+      "tech": [
+        "Rust",
+        "Tauri 2",
+        "React",
+        "TypeScript",
+        "WinFsp",
+        "SQLite",
+        "Google Drive API",
+        "OAuth 2.0",
+        "Go",
+        "Docker"
+      ]
+    },
+    {
+      "repo": "shivanginigupta573-dev/Study-Sphere",
+      "name": "StudySphere",
+      "tech": [
+        "React.js",
+        "HTML",
+        "CSS"
+      ]
+    },
+    {
+      "repo": "MeridionLabs/SystemAtlas",
+      "name": "SystemAtlas",
+      "tech": [
+        "TypeScript",
+        "React",
+        "Next.js",
+        "Tailwind CSS",
+        "MDX",
+        "Mermaid",
+        "Git",
+        "GitHub"
+      ]
+    },
+    {
+      "repo": "hsay123/TGDrive",
+      "name": "Televault",
+      "tech": [
+        "Next.js",
+        "TypeScript",
+        "React",
+        "Tailwind CSS",
+        "Telegram API"
+      ]
+    },
+    {
+      "repo": "Dazzanova/Termin",
+      "name": "Termin",
+      "tech": [
+        "Astro",
+        "TypeScript",
+        "libSQL / SQLite",
+        "Vanilla JavaScript",
+        "HTML5",
+        "CSS3",
+        "Vitest",
+        "Google OAuth 2.0",
+        "iCalendar (ICS)",
+        "Turso (Production Database)"
+      ]
+    },
+    {
+      "repo": "AnjaniBeesu/THE-CODING-SOCIETY",
+      "name": "The Coding Society",
+      "tech": [
+        "Python",
+        "Java",
+        "JavaScript",
+        "TypeScript",
+        "C",
+        "C++",
+        "HTML",
+        "CSS",
+        "React",
+        "Next.js",
+        "Node.js",
+        "SQL",
+        "Git",
+        "GitHub"
+      ]
+    },
+    {
+      "repo": "thelastdeploy/thelastdeploy",
+      "name": "The Last Deploy",
+      "tech": [
+        "NextJS",
+        "FastAPI",
+        "Golang"
+      ]
+    },
+    {
+      "repo": "rishabhx29/Traceon",
+      "name": "Traceon",
+      "tech": [
+        "Next.js",
+        "TypeScript",
+        "Tailwind CSS",
+        "MongoDB",
+        "Node.js"
+      ]
+    },
+    {
+      "repo": "Coder-s-OG-s/Trajectory-IR",
+      "name": "Trajectory-IR",
+      "tech": [
+        "Go",
+        "Python",
+        "JavaScript"
+      ]
+    },
+    {
+      "repo": "teendevhub/Trellis",
+      "name": "Trellis",
+      "tech": [
+        "React",
+        "Vite",
+        "Tailwind CSS",
+        "JavaScript (JSX)",
+        "React Router",
+        "Node.js (for npm/dev tooling only",
+        "no backend)",
+        "GitHub Actions (optional",
+        "for CI checks on PRs)"
+      ]
+    },
+    {
+      "repo": "KanishJebaMathewM/Truxify",
+      "name": "Truxify",
+      "tech": [
+        "Flutter",
+        "Node.js",
+        "Express.js",
+        "FastAPI",
+        "Python",
+        "scikit-learn",
+        "PyTorch",
+        "PostgreSQL",
+        "PostGIS",
+        "Supabase",
+        "MongoDB Atlas",
+        "Upstash Redis",
+        "Polygon",
+        "Solidity",
+        "n8n",
+        "WebRTC",
+        "Whisper",
+        "LLM",
+        "ElevenLabs",
+        "OpenStreetMap"
+      ]
+    },
+    {
+      "repo": "YASHK-arch/Turing-agent",
+      "name": "Turing-agent",
+      "tech": [
+        "python",
+        "html",
+        "css",
+        "Shell",
+        "Powershell",
+        "JS",
+        "Dockerfile"
+      ]
+    },
+    {
+      "repo": "radheshyam-bhati/VAGRHUB",
+      "name": "VAGRHUB",
+      "tech": [
+        "React",
+        "TypeScript",
+        "Vite",
+        "Tailwind CSS",
+        "shadcn/ui",
+        "TanStack Query",
+        "Leaflet",
+        "Node.js",
+        "Express",
+        "SQLite",
+        "Zod",
+        "JWT",
+        "Vitest",
+        "GitHub Actions"
+      ]
+    },
+    {
+      "repo": "vanshika114/vault",
+      "name": "Vault",
+      "tech": [
+        "React 18",
+        "JavaScript",
+        "Vite",
+        "IndexedDB",
+        "CSS Modules",
+        "Cloudflare Workers",
+        "Cloudflare D1",
+        "Cloudflare R2",
+        "Web Crypto API",
+        "Vercel"
+      ]
+    },
+    {
+      "repo": "Pranshu640/Veeria",
+      "name": "Veeria",
+      "tech": [
+        "Rust",
+        "Tauri",
+        "TypeScript",
+        "React",
+        "Vite",
+        "Next.js",
+        "Convex"
+      ]
+    },
+    {
+      "repo": "AnjaniBeesu/VISOR",
+      "name": "VISOR",
+      "tech": [
+        "Python",
+        "OpenCV",
+        "JavaScript",
+        "React"
+      ]
+    },
+    {
+      "repo": "swaroop-khan/VoxHire",
+      "name": "Voxhire",
+      "tech": [
+        "Node.js",
+        "JavaScript",
+        "Python",
+        "HTML",
+        "CSS",
+        "AI/Voice APIs",
+        "REST APIs"
+      ]
+    },
+    {
+      "repo": "gaurang2456/Voyager",
+      "name": "Voyager",
+      "tech": [
+        "React",
+        "TypeScript",
+        "Vite",
+        "Zustand",
+        "TanStack Query",
+        "Axios",
+        "Spring Boot",
+        "Spring Security",
+        "Java",
+        "Maven",
+        "PostgreSQL"
+      ]
+    },
+    {
+      "repo": "manit2004/wgblas",
+      "name": "Wgblas",
+      "tech": [
+        "JavaScript"
+      ]
+    },
+    {
+      "repo": "SathvikaSingoti/wizlets",
+      "name": "Wizlets",
+      "tech": [
+        "Python",
+        "JavaScript",
+        "Pyodide",
+        "WebAssembly",
+        "WebSockets",
+        "aiohttp"
+      ]
+    },
+    {
+      "repo": "SatyamPandey-07/WorkSphere",
+      "name": "WorkSphere",
+      "tech": [
+        "Next.js 16.4.3",
+        "TypeScript 6.0.3",
+        "Tailwind CSS 4.0",
+        "Groq SDK (Llama 3.3 70B Versatile)",
+        "In-Browser Intent Orchestrator",
+        "Clerk (JWTs",
+        "Webhook Sync",
+        "Passkeys & WebAuthn)",
+        "Solana Web3.js",
+        "Solana Pay Protocol",
+        "Smart Contract",
+        "Edge Audio / DSP",
+        "WebAssembly (WASM C DSP)",
+        "AudioWorklet API",
+        "Web Audio Oscillators",
+        "WebXR Device API",
+        "Three.js / WebGL",
+        "Voxel Octrees",
+        "React Leaflet",
+        "OpenStreetMap"
+      ]
+    },
+    {
+      "repo": "abhishethedeveloper/Zap-Shop",
+      "name": "Zap shop",
+      "tech": [
+        "java spring boot"
+      ]
+    },
+    {
+      "repo": "Ayaan-20-11/Zentro-",
+      "name": "Zentro",
+      "tech": [
+        "HTML5",
+        "CSS3",
+        "JavaScript (Vanilla JS)",
+        "Google Fonts",
+        "Browser LocalStorage",
+        "Git & GitHub",
+        "GitHub Actions",
+        "Node.js",
+        "test)",
+        "VS Code",
+        "Live Server"
+      ]
+    },
+    {
+      "repo": "ashroxy/zenv",
+      "name": "ZenV",
+      "tech": [
+        "Rust",
+        "WebAssembly",
+        "TypeScript",
+        "React",
+        "Vite",
+        "Tailwind CSS",
+        "Capacitor",
+        "Android (Java)",
+        "OpenSSH",
+        "Vitest"
+      ]
+    },
+    {
+      "repo": "ishaan-006/Zorv",
+      "name": "Zorv",
+      "tech": [
+        "C++20",
+        "WebAssembly",
+        "Emscripten",
+        "React",
+        "TypeScript",
+        "Vite",
+        "CodeMirror 6",
+        "Web Workers",
+        "IndexedDB",
+        "Web Crypto API",
+        "WebRTC",
+        "WebSockets",
+        "BroadcastChannel",
+        "Node.js",
+        "SQLite",
+        "Redis",
+        "Model Context Protocol (MCP)",
+        "Python",
+        "Go",
+        "Docker"
+      ]
+    }
+  ]
+}

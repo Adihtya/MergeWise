@@ -36,6 +36,7 @@
             <small id="searchCount">0</small>
           </button>
           <button id="quickWins"><i data-lucide="zap"></i>Quick Wins</button>
+          <button id="swoc"><i data-lucide="snowflake"></i>SWOC</button>
         </nav>
         <div class="header-actions row right">
           <button id="theme" aria-label="Dark theme" aria-pressed="false">
@@ -46,6 +47,16 @@
       </div>
     </header>
     <main class="wrap">
+      <section id="swocPanel" hidden aria-label="SWoC projects">
+        <h1>SWoC projects</h1>
+        <p id="swocSource">Loading the official project list…</p>
+        <label for="swocRepo">Repository</label>
+        <select id="swocRepo" aria-label="SWoC repository"></select>
+        <label for="swocMode">Issues</label>
+        <select id="swocMode"><option value="latest">Latest open issues</option><option value="uncommented">Unassigned · no comments</option><option value="low">Low competition · sign-in required</option></select>
+        <p class="hint">No comments does not mean unclaimed. Low competition checks assignment, linked PRs and recent claim signals; unknown signals stay excluded.</p>
+        <details><summary>Browse all listed repositories</summary><ul id="swocRepos"></ul></details>
+      </section>
       <section id="hero">
         <svg
           id="scene"

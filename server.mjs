@@ -42,6 +42,8 @@ if (process.env.RENDER && !process.env.GOOGLE_APPLICATION_CREDENTIALS && !proces
   throw Error("Render requires a backend Firestore credential.");
 if (process.env.RENDER && process.env.MERGEWISE_STORAGE !== "firestore")
   throw Error("Render requires Firestore; local disk is ephemeral.");
+const swoc = JSON.parse(await readFile(new URL("./data/swoc.json", import.meta.url), "utf8"));
+const swocRepos = new Set(swoc.projects.map(p => p.repo));
 const store = await createStore();
 const cache = new Map();
 const key = () => randomBytes(32).toString("hex");
@@ -859,6 +861,28 @@ export async function handler(req, res) {
         return detect(repos, (path) => requestGitHub(path, s, signal));
       });
       return send(stack);
+    }
+    if (path === "/swoc") return send(swoc);
+    if (path === "/swoc/issues") {
+      const repo = p.get("repo");
+      if (!swocRepos.has(repo)) {
+        res.statusCode = 400;
+        return send({error: "Choose a repository from the official SWoC list."});
+      }
+      const page = Math.min(50, Math.max(1, Number.parseInt(p.get("page"), 10) || 1));
+      const mode = p.get("mode") || "latest";
+      if (!["latest", "uncommented", "low"].includes(mode)) {
+        res.statusCode = 400;
+        return send({error:"Invalid SWoC issue filter."});
+      }
+      if (mode === "low" && !s.user) {
+        res.statusCode = 401;
+        return send({error:"Sign in to check competition signals."});
+      }
+      const q = "is:public is:issue is:open archived:false repo:" + repo +
+        (mode === "uncommented" ? " no:assignee comments:0" : mode === "low" ? " no:assignee" : "");
+      const result = await github("search/issues?" + new URLSearchParams({q,sort:"created",order:"desc",per_page:20,page}),s,90000);
+      return send({items:result.items.map(i=>({...issue(i),matches:[]})),more:page*20<Math.min(result.total_count,1000),partial:!!result.incomplete_results});
     }
     if (path === "/search") return send(await search(p, s));
     if (

@@ -177,3 +177,11 @@ The split-origin flow avoids third-party cookies with a verifier-bound, one-use 
 Run `npm test` for existing application/storage coverage. Build the local test frontend with `BACKEND_URL=http://127.0.0.1:44182 node scripts/build-free.mjs --local`, then run `npm run test:split` for two-origin OAuth, CORS and browser synchronization tests. These use fixture GitHub data, not a live account. `npm run test:firestore` requires the real Firestore emulator.
 
 The earlier [Firebase Functions preparation notes](docs/FIREBASE.md) are historical and are not the active free deployment instructions.
+
+## SWOC
+
+The SWOC navbar tab follows Quick Wins and includes 194 repositories from the official [SWoC Season 7 project list](https://www.swoc.in/projects), recorded in `data/swoc.json` with its source, season and snapshot date. Browse the directory or select a repository for paginated latest open issues. This program-specific list is not subject to Discover's 1,000-star threshold. Requests search one allowlisted repository at a time and reuse GitHub caching and rate-limit handling.
+
+“Unassigned · no comments” is an observable filter, not a guarantee that work is untouched. Signed-in users can choose Low competition to additionally check linked PRs and recent claim signals using the existing availability checks. Unknown signals remain excluded. SWOC controls do not change Discover preferences or developer profile defaults. Existing issue details, bookmarks and repository insights are reused.
+
+Run `npm run update:swoc` deliberately to refresh from the official site's embedded project data; it does not execute website JavaScript and preserves the snapshot on malformed or empty responses. The list is a dated snapshot rather than an automatically verified live participation guarantee. `swoc.test.mjs` covers repository validation, pagination, guest restrictions and mobile/desktop navigation with fixture GitHub data.

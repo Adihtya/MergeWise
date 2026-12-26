@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const catalog=JSON.parse(await readFile('data/swoc.json','utf8'));
+test('official SWOC catalog, bounded issue queries and responsive navigation',async(t)=>{
+ assert.ok(catalog.projects.length > 0);
+ assert.equal(new Set(catalog.projects.map(p=>p.repo.toLowerCase())).size,catalog.projects.length);
+ const origin='http://127.0.0.1:44186';
+ const repo=catalog.projects[0].repo;
+ const stub=`globalThis.fetch=async(url)=>{if(url.startsWith('https://api.github.com/search/issues?')){const p=new URL(url).searchParams;const q=p.get('q');if(q.includes('repo:') && !q.includes('stars:') && p.get('sort')==='created'){const repo=q.match(/repo:([^ ]+)/)[1];return Response.json({total_count:21,items:[{id:1,repository_url:'https://api.github.com/repos/'+repo,number:Number(p.get('page')),title:'SWOC fixture '+p.get('page'),labels:[],comments:0,created_at:'2026-12-01T00:00:00Z',assignees:[],html_url:'https://github.com/'+repo+'/issues/'+p.get('page')}]});}return Response.json({items:[],total_count:0});}throw Error('Unexpected external request');};`;
+ const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(stub),'server.mjs'],{env:{...process.env,PORT:'44186',APP_URL:origin,BACKEND_URL:'',RENDER_EXTERNAL_URL:'',MERGEWISE_STORAGE:'sqlite',MERGEWISE_DB:':memory:',GITHUB_CLIENT_ID:'',GITHUB_CLIENT_SECRET:''}});
+ t.after(()=>child.kill());
+ await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw Error('Server startup failed')})]);
+ assert.equal((await (await fetch(origin+'/swoc')).json()).projects.length,catalog.projects.length);
+ assert.equal((await fetch(origin+'/swoc/issues?repo=not/listed')).status,400);
+ assert.equal((await fetch(origin+'/swoc/issues?repo='+repo+'&mode=bad')).status,400);
+ assert.equal((await fetch(origin+'/swoc/issues?repo='+repo+'&mode=low')).status,401);
+ const page=await (await fetch(origin+'/swoc/issues?repo='+repo+'&mode=uncommented&page=2')).json();
+ assert.equal(page.items[0].number,2);assert.equal(page.more,false);
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ for(const width of [390,1280]){
+  const page=await browser.newPage({viewport:{width,height:900}});
+  await page.goto(origin);
+  await page.locator('#swoc').click();
+  await page.locator('#list').getByText('SWOC fixture 1',{exact:true}).waitFor();
+  assert.equal(await page.locator('#swoc').getAttribute('aria-current'),'page');
+  assert.equal(await page.locator('#swocRepo option').count(),catalog.projects.length);
+  assert.match(await page.locator('#swocSource').innerText(),new RegExp(catalog.projects.length+' repositories'));
+  await page.locator('#more').click();
+  await page.locator('#list').getByText('SWOC fixture 2',{exact:true}).waitFor();
+  await page.locator('#swocRepo').selectOption(catalog.projects[1].repo);
+  await page.locator('#list').getByText('SWOC fixture 1',{exact:true}).waitFor();
+  await page.locator('#swocMode').selectOption('low');
+  await page.locator('#list').getByText('Sign in to check competition signals.',{exact:false}).waitFor();
+  await page.locator('#discover').click();
+  assert.equal(await page.locator('#swocPanel').isHidden(),true);
+  await page.close();
+ }
+});

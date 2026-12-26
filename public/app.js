@@ -348,6 +348,7 @@ async function api(path, data) {
   }
   return json;
 }
+let swocCatalog;
 let lastSearch,
   refreshing = false,
   editing = false;
@@ -1182,7 +1183,7 @@ function lowCompetition() {
     !!me.user &&
     (current === "discover"
       ? el("low").checked
-      : current === "forYou" && profile.developer?.low)
+      : current === "swoc" ? el("swocMode").value === "low" : current === "forYou" && profile.developer?.low)
   );
 }
 function competition(issue) {
@@ -1239,6 +1240,7 @@ el("speedFields").innerHTML = metrics
 let speedLimit = 5;
 const histories = new Map();
 function speedFilter(data) {
+  if (current === "swoc") { el("speedSummary").hidden = true; return null; }
   const prefs = current === "forYou" ? profile.developer : profile.prefs;
   const keys = metrics.filter((k) => Number(prefs?.[k]) > 0);
   el("speedSummary").hidden = true;
@@ -1427,7 +1429,22 @@ async function load(next = false, alreadySaved = false) {
       '<div class="message">Your recommendations will appear here once you save your profile.</div>';
     return;
   }
-  const p = current === "forYou" ? feedParams(profile.developer) : params();
+  if (current === "swoc" && !swocCatalog) {
+    el("list").innerHTML = '<div class="message">Loading SWoC projects…</div>';
+    try {
+      const catalog = await api("swoc");
+      if (n !== request) return;
+      swocCatalog = catalog;
+      el("swocSource").innerHTML = `${esc(catalog.season)} · ${catalog.projects.length} repositories · Snapshot ${esc(catalog.updatedAt.slice(0,10))}. <a href="https://www.swoc.in/projects" target="_blank" rel="noopener noreferrer">Official list</a>`;
+      el("swocRepo").innerHTML = catalog.projects.map(p=>`<option value="${esc(p.repo)}">${esc(p.name)} — ${esc(p.repo)}</option>`).join("");
+      el("swocRepos").innerHTML = catalog.projects.map(p=>`<li><a href="https://github.com/${esc(p.repo)}" target="_blank" rel="noopener noreferrer">${esc(p.name)} · ${esc(p.repo)}</a> — ${esc(p.tech.join(", "))}</li>`).join("");
+    } catch (e) {
+      if (n === request) {el("list").innerHTML = `<div class="message">${esc(e.message)} <button id="swocRetry">Retry</button></div>`; el("swocRetry").onclick=()=>load();}
+      return;
+    }
+  }
+  if (current === "swoc" && !el("swocRepo").value) { el("list").textContent="No repositories listed yet."; return; }
+  const p = current === "swoc" ? new URLSearchParams({repo:el("swocRepo").value,mode:el("swocMode").value}) : current === "forYou" ? feedParams(profile.developer) : params();
   if (current === "discover") {
     profile.prefs = Object.fromEntries(p);
     persist(alreadySaved);
@@ -1451,7 +1468,7 @@ async function load(next = false, alreadySaved = false) {
   p.delete("low");
   p.set("page", next ? page + 1 : 1);
   try {
-    const r = await api("search?" + p);
+    const r = await api((current === "swoc" ? "swoc/issues?" : "search?") + p);
     if (request !== n) return;
     if (next && !r.retryAt) page++;
     const known = new Map(items.map((i) => [i.url, i]));
@@ -1532,13 +1549,14 @@ function view(tab, alreadySaved = false) {
   dialogVersion++;
   current = tab;
   if (tab !== "searches") searchEdit = null;
-  for (const id of ["discover", "forYou", "saved", "searches", "quickWins"]) {
+  for (const id of ["discover", "forYou", "saved", "searches", "quickWins", "swoc"]) {
     el(id).classList.toggle("active", id === tab);
     if (id === tab) el(id).setAttribute("aria-current", "page");
     else el(id).removeAttribute("aria-current");
   }
   for (const x of ["aside", "#hero", "#sort", "#filters"])
     $(x).hidden = tab !== "discover";
+  el("swocPanel").hidden = tab !== "swoc";
   el("feedProfile").hidden = tab !== "forYou";
   if (tab === "forYou") showCriteria(profile.developer);
   const searchesTab = tab === "searches";
@@ -1551,13 +1569,16 @@ function view(tab, alreadySaved = false) {
     forYou: "For You",
     searches: "Saved searches",
     discover: "Open issues",
+    swoc: "SWoC issues",
   }[tab];
   if (searchesTab) renderSearchesView();
   renderActiveSearch();
   load(false, alreadySaved);
 }
-for (const id of ["discover", "forYou", "saved", "searches"])
+for (const id of ["discover", "forYou", "saved", "searches", "swoc"])
   el(id).onclick = () => view(id);
+el("swocRepo").onchange = () => load();
+el("swocMode").onchange = () => load();
 el("editFeed").onclick = editProfile;
 function openFilters(open, focus = true) {
   const panel = $("aside");
