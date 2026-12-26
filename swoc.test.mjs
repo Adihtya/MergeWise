@@ -31,9 +31,18 @@ test('official SWOC catalog, bounded issue queries and responsive navigation',as
  for(const width of [390,1280]){
   const page=await browser.newPage({viewport:{width,height:900}});
   await page.goto(origin);
+  const discoverBounds=await page.locator('.results').boundingBox();
   await page.locator('#swoc').click();
   await page.locator('#list').getByText('SWOC fixture 1',{exact:true}).first().waitFor();
   assert.equal(await page.locator('#swoc').getAttribute('aria-current'),'page');
+  const bounds=await page.locator('.results').boundingBox();
+  assert.ok(Math.abs(bounds.x-discoverBounds.x)<1);
+  assert.ok(Math.abs(bounds.width-discoverBounds.width)<1);
+  const card=await page.locator('#list article').first().boundingBox();
+  assert.ok(Math.abs(card.x-bounds.x)<1);
+  assert.ok(Math.abs(card.width-bounds.width)<1);
+  if(width>950) assert.ok(bounds.width>600);
+
   assert.equal(await page.locator('#swocRepo').count(),0);
   assert.match(await page.locator('#swocSource').innerText(),new RegExp(catalog.projects.length+' repositories'));
 
