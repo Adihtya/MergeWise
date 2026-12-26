@@ -23,7 +23,7 @@
             </g></svg
           >MergeWise</a
         >
-        <nav class="row">
+        <nav class="row" aria-label="Primary navigation">
           <button id="discover" class="active" aria-current="page">
             <i data-lucide="compass"></i>Discover</button
           ><button id="forYou" hidden>
@@ -31,11 +31,18 @@
           ><button id="saved">
             <i data-lucide="bookmark"></i>Saved <small id="count">0</small>
           </button>
+          <button id="searches">
+            <i data-lucide="list-filter"></i>Searches
+            <small id="searchCount">0</small>
+          </button>
           <button id="quickWins"><i data-lucide="zap"></i>Quick Wins</button>
         </nav>
-        <button class="right" id="theme" aria-label="Toggle color theme">
-          <i data-lucide="moon"></i></button
-        ><button class="dark" id="login">GitHub</button>
+        <div class="header-actions row right">
+          <button id="theme" aria-label="Dark theme" aria-pressed="false">
+            <i data-lucide="moon"></i
+          ></button>
+          <button class="dark" id="login">GitHub</button>
+        </div>
       </div>
     </header>
     <main class="wrap">
@@ -59,13 +66,24 @@
         </form>
       </section>
       <div class="layout">
-        <aside>
+        <aside id="filtersPanel" aria-label="Search filters">
           <div class="row">
-            <h2><i data-lucide="sliders-horizontal"></i>Filters</h2>
+            <h2 id="filterHeading" tabindex="-1">
+              <i data-lucide="sliders-horizontal"></i>Filters
+            </h2>
             <button id="useProfile" class="right link" hidden>
               Use profile</button
-            ><button id="reset" class="right link">Reset</button>
+            ><button id="reset" class="right link" type="button">Reset</button>
+            <button
+              id="closeFilters"
+              class="link icon-button close-filters"
+              type="button"
+              aria-label="Close filters"
+            >
+              <i data-lucide="x"></i>
+            </button>
           </div>
+          <p id="filterSourceNote" class="filter-source-note"></p>
           <div class="group">
             <strong>Tech stack</strong>
             <div id="chips"></div>
@@ -156,7 +174,12 @@
         <section class="results">
           <div class="row bar">
             <h2 id="heading">Open issues</h2>
-            <button id="filters">
+            <button
+              id="filters"
+              type="button"
+              aria-expanded="false"
+              aria-controls="filtersPanel"
+            >
               <i data-lucide="sliders-horizontal"></i>Filters</button
             ><select id="sort" class="right" aria-label="Sort issues">
               <option value="Newest">Newest first</option>
@@ -164,9 +187,11 @@
               <option value="Discussion">Fewest comments</option>
             </select>
           </div>
+          <section id="activeSearch" class="active-search" aria-label="Active saved search" tabindex="-1" hidden></section>
           <div id="searchLimit" class="message row" hidden>
-            <span id="limitText" role="status" aria-live="off"></span>
-            <button id="retrySearch" class="link right">Retry</button>
+            <span id="limitAnnounce" class="visually-hidden" role="status" aria-live="polite"></span>
+            <span id="limitText" role="timer" aria-live="off"></span>
+            <button id="retrySearch" class="link right" type="button">Retry</button>
           </div>
           <div id="competition" hidden>
             <strong>Low competition</strong>
@@ -181,10 +206,45 @@
             </button>
             <button class="link" id="retryRepos">Retry unavailable</button>
           </div>
-          <div id="list" aria-live="polite"></div>
+          <div id="list" aria-live="polite" aria-busy="false"></div>
           <button id="more" hidden>Load more</button>
         </section>
       </div>
+      <section id="searchesView" hidden aria-labelledby="searchesHeading">
+        <div class="searches-panel">
+          <div class="row searches-title">
+            <h2 id="searchesHeading" tabindex="-1">Saved searches</h2>
+          </div>
+          <p id="searchesStorage" class="searches-note"></p>
+          <div id="searchDataNotice" class="search-notice" role="status" hidden></div>
+          <form id="saveSearch" class="save-search" novalidate>
+            <label for="saveSearchName">Save the current Discover search</label>
+            <div class="save-search-row">
+              <input
+                id="saveSearchName"
+                maxlength="60"
+                autocomplete="off"
+                placeholder="e.g. Good first Python bugs"
+                aria-describedby="saveSearchHelp saveSearchError"
+              />
+              <button class="primary" id="saveSearchButton" type="submit">
+                Save current search
+              </button>
+            </div>
+            <p id="saveSearchHelp" class="lowHelp">
+              Captures the keyword, technologies, issue type, date, sort,
+              Good first issue, Unassigned, Low competition and maintainer
+              responsiveness limits. Up to 25 searches can be saved. It does
+              not store loaded results or change your saved developer profile
+              defaults.
+            </p>
+            <div id="currentSearchSummary" class="current-search-summary"></div>
+            <div id="saveSearchError" class="form-error" role="alert"></div>
+          </form>
+          <div id="savedSearchStatus" role="status" aria-live="polite"></div>
+          <div id="savedSearchesList"></div>
+        </div>
+      </section>
     </main>
     <dialog>
       <button id="close" aria-label="Close"><i data-lucide="x"></i></button>

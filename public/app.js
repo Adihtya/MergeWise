@@ -1,3 +1,4 @@
+import { request as apiRequest, finishLogin, startLogin, clearSession } from "/network.mjs";
 import {
   skillMatches,
   contributionPreferences,
@@ -5,6 +6,15 @@ import {
   repositoryInsights,
   personalizedSummary,
 } from "/explanations.mjs";
+import { highlightText } from "/highlight.js";
+import {
+  MAX_SAVED_SEARCHES,
+  findSearchByName,
+  normalizeSavedSearches,
+  normalizeSearchSettings,
+  searchSettingsKey,
+  validateSearchName,
+} from "/searches.mjs";
 const checks = ["first", "free", "low"];
 const choices = ["type", "age", "sort"];
 const $ = (s) => document.querySelector(s),
@@ -68,41 +78,263 @@ el("languages").innerHTML = [
   .map((x) => `<option>${x}</option>`)
   .join("");
 let me = {},
-  profile = { tech: [], saved: [] },
+  profile = { tech: [], saved: [], searches: [], searchesRevision: 0 },
   current = "discover",
   items = [],
   page = 1,
   request = 0,
   toastTimer,
-  sync = Promise.resolve();
+  sync = Promise.resolve(),
+  searchBusy = null,
+  searchEdit = null,
+  searchError = "",
+  searchStatus = "",
+  searchListLoading = false,
+  searchDataIssues = [],
+  activeSearchId = null,
+  activeSearchNotes = [];
 const dialog = $("dialog");
+const headerRow = $("header > .row");
+const primaryNav = headerRow.querySelector("nav");
+const headerActions = headerRow.querySelector(".header-actions");
+const compactHeader = matchMedia("(max-width: 760px)");
+function syncHeaderOrder() {
+  if (compactHeader.matches) {
+    if (headerActions.nextElementSibling !== primaryNav)
+      headerRow.insertBefore(headerActions, primaryNav);
+  } else if (primaryNav.nextElementSibling !== headerActions)
+    headerRow.insertBefore(primaryNav, headerActions);
+}
+syncHeaderOrder();
+compactHeader.addEventListener("change", syncHeaderOrder);
 function notify(msg) {
   el("toast").textContent = msg;
   el("toast").hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (el("toast").hidden = true), 4000);
 }
+const codeLanguages = [
+  ["JavaScript", "js", ["javascript", "js", "jsx", "mjs", "cjs"]],
+  ["TypeScript", "ts", ["typescript", "ts", "tsx"]],
+  ["Python", "py", ["python", "py", "python3"]],
+  ["Bash", "bash", ["bash", "sh", "shell", "zsh"]],
+  ["JSON", "json", ["json", "jsonc"]],
+  ["CSS", "css", ["css"]],
+  ["HTML", "html", ["html", "htm"]],
+  ["XML", "xml", ["xml", "svg"]],
+  ["Go", "go", ["go", "golang"]],
+  ["Rust", "rs", ["rust", "rs"]],
+  ["Java", "java", ["java"]],
+  ["C", "c", ["c", "h"]],
+  ["C++", "c", ["cpp", "c++", "cc", "cxx", "hpp", "hh"]],
+  ["SQL", "sql", ["sql"]],
+  ["YAML", "yaml", ["yaml", "yml"]],
+  ["TOML", "toml", ["toml"]],
+  ["Markdown", "md", ["markdown", "md"]],
+  ["Diff", "diff", ["diff", "patch"]],
+  ["Dockerfile", "docker", ["docker", "dockerfile"]],
+  ["Makefile", "make", ["make", "makefile"]],
+  ["Lua", "lua", ["lua"]],
+  ["Perl", "pl", ["perl", "pl"]],
+  ["HTTP", "http", ["http"]],
+  ["INI", "ini", ["ini"]],
+  ["CSV", "csv", ["csv"]],
+  ["Git", "git", ["git"]],
+  ["Log", "log", ["log"]],
+  ["Regular expression", "regex", ["regex", "regexp"]],
+  ["Assembly", "asm", ["asm", "assembly"]],
+];
+const codeLanguageAliases = new Map();
+for (const [label, id, aliases] of codeLanguages)
+  for (const alias of aliases) codeLanguageAliases.set(alias, { id, label });
+function resolveCodeLanguage(raw) {
+  return codeLanguageAliases.get(String(raw || "").trim().toLowerCase()) || null;
+}
+function renderCodeBlock(source, info) {
+  const raw = String(info || "").trim().split(/\s+/)[0] || "";
+  const language = resolveCodeLanguage(raw);
+  const shortened = Array.from(raw).slice(0, 40).join("") + (raw.length > 40 ? "…" : "");
+  const label = language
+    ? language.label
+    : raw
+      ? `Plain text (${shortened})`
+      : "Plain text";
+  const id = language?.id || "plain";
+  return `<div class="code-block" data-language="${esc(id)}">
+    <div class="code-block-head">
+      <span class="code-language">${esc(label)}</span>
+      <span class="copy-status" role="status" aria-live="polite"></span>
+      <button type="button" class="copy-code" data-action="copy-code" aria-label="Copy ${esc(label)} code">${icon("copy")}<span class="copy-label">Copy</span></button>
+    </div>
+    <pre tabindex="0" aria-label="${esc(label)} code block"><code${language ? ` class="language-${esc(id)}"` : ""}>${esc(source)}</code></pre>
+  </div>`;
+}
 const md = window.markdownit({ html: false, linkify: true });
 md.renderer.rules.image = (tokens, k) =>
   esc(tokens[k].content || "Image on GitHub");
-let dialogVersion = 0;
+md.renderer.rules.fence = (tokens, k) =>
+  renderCodeBlock(tokens[k].content, tokens[k].info);
+md.renderer.rules.code_block = (tokens, k) =>
+  renderCodeBlock(tokens[k].content, "");
+md.renderer.rules.table_open = () =>
+  '<table tabindex="0" aria-label="Issue description table">\n';
+let dialogVersion = 0,
+  previewIssue = null,
+  dialogIssue = null;
+const insightCache = new Map();
+const codeSources = new WeakMap();
+const copyTimers = new WeakMap();
 function popup(html, preview = false) {
   dialogVersion++;
+  previewIssue = null;
+  dialogIssue = null;
   dialog.classList.toggle("preview", preview);
   dialog.scrollTop = 0;
   el("detail").innerHTML = html;
-  dialog.showModal();
+  const heading = dialog.querySelector("h1, h2, h3");
+  if (heading) {
+    if (!heading.id) heading.id = "dialogTitle";
+    dialog.setAttribute("aria-labelledby", heading.id);
+    dialog.removeAttribute("aria-label");
+  } else {
+    dialog.removeAttribute("aria-labelledby");
+    dialog.setAttribute("aria-label", "Dialog");
+  }
+  if (!dialog.open) dialog.showModal();
+  else el("close").focus();
   icons();
 }
 el("close").onclick = () => {
   dialogVersion++;
   dialog.close();
 };
-async function api(path, data) {
-  const r = await fetch(
-    "/" + path,
-    data ? { method: "POST", body: JSON.stringify(data) } : {},
+dialog.addEventListener("close", () => {
+  dialogVersion++;
+  previewIssue = null;
+  dialogIssue = null;
+});
+el("detail").addEventListener("click", (e) => {
+  const copy = e.target.closest('button[data-action="copy-code"]');
+  if (copy) {
+    e.preventDefault();
+    copyCodeBlock(copy);
+    return;
+  }
+  const button = e.target.closest('button[data-action="metrics"]');
+  if (button && previewIssue) {
+    e.preventDefault();
+    openInsights(previewIssue);
+  }
+});
+function legacyCopyText(text) {
+  const active = document.activeElement;
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.readOnly = true;
+  area.tabIndex = -1;
+  area.setAttribute("aria-hidden", "true");
+  area.style.position = "fixed";
+  area.style.top = "0";
+  area.style.left = "-9999px";
+  area.style.opacity = "0";
+  (dialog.open ? dialog : document.body).append(area);
+  let ok = false;
+  try {
+    area.focus({ preventScroll: true });
+    area.select();
+    area.setSelectionRange(0, text.length);
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  } finally {
+    area.remove();
+    if (active instanceof HTMLElement && active.isConnected)
+      active.focus({ preventScroll: true });
+  }
+  if (!ok) throw Error("Clipboard copy failed.");
+}
+async function copyCodeBlock(button) {
+  const block = button.closest(".code-block");
+  const code = block?.querySelector("code");
+  if (!block || !code) return;
+  const source = codeSources.get(block) ?? code.textContent ?? "";
+  const label = block.querySelector(".code-language")?.textContent || "Code";
+  const status = block.querySelector(".copy-status");
+  const visible = button.querySelector(".copy-label");
+  const previous = copyTimers.get(block);
+  if (previous) clearTimeout(previous);
+  let ok = false;
+  try {
+    if (
+      !navigator.clipboard ||
+      typeof navigator.clipboard.writeText !== "function"
+    )
+      throw Error("Clipboard API unavailable");
+    await navigator.clipboard.writeText(source);
+    ok = true;
+  } catch {
+    try {
+      legacyCopyText(source);
+      ok = true;
+    } catch {
+      ok = false;
+    }
+  }
+  visible.textContent = ok ? "Copied" : "Copy failed";
+  button.dataset.state = ok ? "success" : "error";
+  button.setAttribute(
+    "aria-label",
+    ok ? `Copied ${label} code` : `Copy failed for ${label} code`,
   );
+  status.textContent = ok
+    ? `${label} code copied to clipboard.`
+    : "Could not copy code. Select the code block and copy it manually.";
+  status.dataset.state = ok ? "success" : "error";
+  copyTimers.set(
+    block,
+    setTimeout(() => {
+      if (!button.isConnected) return;
+      visible.textContent = "Copy";
+      button.setAttribute("aria-label", `Copy ${label} code`);
+      delete button.dataset.state;
+      status.textContent = "";
+      delete status.dataset.state;
+      copyTimers.delete(block);
+    }, ok ? 2000 : 5000),
+  );
+}
+async function enhanceCodeBlocks() {
+  await Promise.all(
+    [...dialog.querySelectorAll(".code-block")].map(async (block) => {
+      const code = block.querySelector("code");
+      if (!code) return;
+      const source = code.textContent ?? "";
+      codeSources.set(block, source);
+      const id = block.dataset.language;
+      if (!id || id === "plain") {
+        block.dataset.highlighted = "false";
+        return;
+      }
+      try {
+        const html = await highlightText(source, id, false);
+        if (
+          !block.isConnected ||
+          !dialog.open ||
+          codeSources.get(block) !== source
+        )
+          return;
+        code.innerHTML = html;
+        block.dataset.highlighted = "true";
+      } catch {
+        if (!block.isConnected) return;
+        code.textContent = source;
+        block.dataset.highlighted = "false";
+      }
+    }),
+  );
+}
+async function api(path, data) {
+  const r = await apiRequest(path, data);
   const json = await r.json();
   if (!r.ok) {
     const hint = json.retryAt
@@ -110,6 +342,8 @@ async function api(path, data) {
       : "";
     throw Object.assign(Error((json.error || "Request failed") + hint), {
       retryAt: json.retryAt,
+      status: r.status,
+      code: json.code,
     });
   }
   return json;
@@ -126,8 +360,62 @@ function write(change) {
 function cacheProfile() {
   try {
     localStorage.setItem("mw" + (me.user?.id || ""), JSON.stringify(profile));
+    return true;
   } catch {
     notify("Browser storage unavailable");
+    return false;
+  }
+}
+function normalizeStoredProfile(raw, issues = []) {
+  const out = { tech: [], saved: [], searches: [], searchesRevision: 0 };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    if (raw !== null && raw !== undefined)
+      issues.push("Saved browser data was damaged and was ignored.");
+    return out;
+  }
+  if (Array.isArray(raw.tech))
+    out.tech = raw.tech.filter((item) => typeof item === "string").slice(0, 5);
+  else if (raw.tech !== undefined)
+    issues.push("Saved technologies were unreadable and were cleared.");
+  if (Array.isArray(raw.saved))
+    out.saved = raw.saved.filter(
+      (item) =>
+        item && typeof item === "object" && typeof item.url === "string",
+    );
+  else if (raw.saved !== undefined)
+    issues.push("Saved bookmarks were unreadable and were ignored.");
+  if (raw.prefs && typeof raw.prefs === "object" && !Array.isArray(raw.prefs))
+    out.prefs = raw.prefs;
+  if (raw.developer && typeof raw.developer === "object" && !Array.isArray(raw.developer))
+    out.developer = {
+      ...raw.developer,
+      tech: Array.isArray(raw.developer.tech)
+        ? raw.developer.tech.filter((item) => typeof item === "string")
+        : [],
+    };
+  const normalizedSearches = normalizeSavedSearches(raw.searches);
+  out.searches = normalizedSearches.searches;
+  issues.push(...normalizedSearches.issues);
+  out.searchesRevision =
+    Number.isInteger(raw.searchesRevision) && raw.searchesRevision >= 0
+      ? raw.searchesRevision
+      : 0;
+  return out;
+}
+function loadCachedProfile(id, issues) {
+  let text;
+  try {
+    text = localStorage.getItem("mw" + (id || ""));
+  } catch {
+    issues.push("Browser storage is unavailable. Saved searches will last only for this tab.");
+    return null;
+  }
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    issues.push("Saved browser data could not be read and was reset.");
+    return null;
   }
 }
 function searchState() {
@@ -166,22 +454,586 @@ async function refreshAccount() {
     if (!next) return;
     const changed =
       JSON.stringify(next.developer) !== JSON.stringify(profile.developer);
+    const nextSaved = Array.isArray(next.saved) ? next.saved : [];
     const bookmarks =
-      JSON.stringify(next.saved) !== JSON.stringify(profile.saved);
-    if (!changed && !bookmarks) return;
-    profile.saved = next.saved;
+      JSON.stringify(nextSaved) !== JSON.stringify(profile.saved);
+    const searchLocked = searchBusy || searchEdit || searchListLoading;
+    const normalizedNext = searchLocked
+      ? null
+      : normalizeSavedSearches(next.searches);
+    const nextRevision = searchLocked
+      ? profile.searchesRevision
+      : Number.isInteger(next.searchesRevision) && next.searchesRevision >= 0
+        ? next.searchesRevision
+        : 0;
+    const searches =
+      !searchLocked &&
+      (nextRevision !== profile.searchesRevision ||
+        searchSignature(profile.searches) !==
+          searchSignature(normalizedNext.searches));
+    if (!changed && !bookmarks && !searches) return;
+    if (searches) applyRemoteSearches(next, true);
+    profile.saved = nextSaved;
     profile.developer = next.developer;
     el("useProfile").hidden = !profile.developer;
     el("count").textContent = profile.saved.length;
     cacheProfile();
     if (changed && current === "forYou") view("forYou");
-    else if (current === "saved" || el("list").querySelector("article"))
+    else if (current === "saved" || (current !== "searches" && el("list").querySelector("article")))
       render();
   } catch {
     // Keep the current view during temporary network failures. Retry on focus or next poll.
   } finally {
     refreshing = false;
   }
+}
+function searchSignature(searches) {
+  return JSON.stringify(
+    (Array.isArray(searches) ? searches : []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      settings: item.settings,
+    })),
+  );
+}
+function applyRemoteSearches(profileData, announce = false) {
+  const normalized = normalizeSavedSearches(profileData.searches);
+  const revision =
+    Number.isInteger(profileData.searchesRevision) &&
+    profileData.searchesRevision >= 0
+      ? profileData.searchesRevision
+      : 0;
+  profile.searches = normalized.searches;
+  profile.searchesRevision = revision;
+  searchDataIssues = normalized.issues;
+  if (searchEdit && !profile.searches.some((item) => item.id === searchEdit.id))
+    searchEdit = null;
+  if (
+    activeSearchId &&
+    !profile.searches.some((item) => item.id === activeSearchId)
+  ) {
+    activeSearchId = null;
+    activeSearchNotes = [];
+    if (announce)
+      notify("The active saved search was removed in another session.");
+  }
+  el("searchCount").textContent = profile.searches.length;
+  renderSearchesView();
+  renderActiveSearch();
+  return true;
+}
+function currentDiscoverSettings() {
+  const lowElement = el("low");
+  return {
+    q: el("query").value.trim(),
+    tech: [...profile.tech],
+    first: el("first").checked,
+    free: el("free").checked,
+    low: !!lowElement?.checked && !!me.user,
+    type: el("type").value,
+    age: el("age").value,
+    sort: el("sort").value,
+    response: el("response")?.value || "",
+    review: el("review")?.value || "",
+    merge: el("merge")?.value || "",
+  };
+}
+function optionText(key, value) {
+  const select = el(key);
+  if (!select) return String(value ?? "");
+  return (
+    [...select.options].find(
+      (option) => option.value === String(value ?? ""),
+    )?.textContent?.trim() ||
+    String(value ?? "")
+  );
+}
+function searchSettingsSummary(settings) {
+  const normalized = normalizeSearchSettings(settings).settings;
+  const parts = [
+    normalized.q ? `Keyword “${normalized.q}”` : "Any keyword",
+    normalized.tech.length
+      ? `Tech: ${normalized.tech.join(", ")}`
+      : "All technologies",
+  ];
+  if (normalized.first) parts.push("Good first issue");
+  if (normalized.free) parts.push("Unassigned only");
+  if (normalized.low) parts.push("Low competition");
+  parts.push(`Issue type: ${optionText("type", normalized.type)}`);
+  parts.push(`Date posted: ${optionText("age", normalized.age)}`);
+  parts.push(`Sort: ${optionText("sort", normalized.sort)}`);
+  for (const key of metrics) {
+    if (!normalized[key]) continue;
+    parts.push(
+      `${metricNames[key]}: ${optionText(key, normalized[key])}`,
+    );
+  }
+  return parts;
+}
+function renderCurrentSearchSummary() {
+  const host = el("currentSearchSummary");
+  if (!host) return;
+  const parts = searchSettingsSummary(currentDiscoverSettings());
+  host.innerHTML = `<span class="summary-label">Current search settings:</span> ${esc(parts.join(" · "))}`;
+}
+function renderSearchDataNotice() {
+  const host = el("searchDataNotice");
+  if (!host) return;
+  const notes = [
+    ...new Set([
+      ...searchDataIssues,
+      ...profile.searches.flatMap((item) => item.notes || []),
+    ]),
+  ];
+  host.hidden = !notes.length;
+  host.textContent = notes.length
+    ? "Some saved search data was adjusted: " + notes.join(" ")
+    : "";
+}
+function renderSearchMessages() {
+  const error = el("saveSearchError");
+  const status = el("savedSearchStatus");
+  if (error) error.textContent = searchError || "";
+  if (status) status.textContent = searchStatus || "";
+}
+function renderSavedSearchesList() {
+  const host = el("savedSearchesList");
+  if (!host) return;
+  if (searchListLoading) {
+    host.innerHTML = '<div class="message">Refreshing saved searches…</div>';
+    return;
+  }
+  if (!profile.searches.length) {
+    host.innerHTML = `<div class="message">${
+      me.user
+        ? "No saved searches on your account yet. Set filters in Discover, then save the current search here."
+        : "No saved searches in this browser yet. Set filters in Discover, then save the current search here."
+    }</div>`;
+    return;
+  }
+  const busy = !!searchBusy;
+  host.innerHTML = profile.searches
+    .map((item) => {
+      const safeName = esc(item.name);
+      const isActive = activeSearchId === item.id;
+      const editing = searchEdit?.id === item.id ? searchEdit : null;
+      const disabled = busy ? " disabled" : "";
+      const actions = `<div class="saved-search-actions">
+        <button type="button" class="primary" data-search-action="run" aria-label="Run saved search ${safeName}"${disabled}>${icon("play")}Run</button>
+        <button type="button" data-search-action="rename" aria-label="Rename saved search ${safeName}"${disabled}>${icon("pencil")}Rename</button>
+        <button type="button" class="danger-link" data-search-action="delete" aria-label="Delete saved search ${safeName}"${disabled}>${icon("trash-2")}Delete</button>
+      </div>`;
+      let editForm = "";
+      if (editing?.type === "rename") {
+        const renameBusy = searchBusy === "rename";
+        editForm = `<form class="rename-search" data-search-id="${esc(item.id)}">
+          <label class="visually-hidden" for="renameSearchInput">New name for saved search ${safeName}</label>
+          <input id="renameSearchInput" maxlength="60" autocomplete="off" value="${esc(editing.value ?? item.name)}" ${busy ? "disabled" : ""} />
+          <button type="submit" class="primary"${disabled}>${renameBusy ? "Saving…" : "Save name"}</button>
+          <button type="button" data-search-action="cancel-edit"${disabled}>Cancel</button>
+        </form>`;
+      } else if (editing?.type === "delete") {
+        const deleteBusy = searchBusy === "delete";
+        editForm = `<div class="delete-confirm" role="group" aria-label="Confirm deleting saved search ${safeName}">
+          <p>Delete “${safeName}” from ${me.user ? "your account" : "this browser"}? This cannot be undone.</p>
+          <button type="button" class="danger" data-search-action="confirm-delete"${disabled}>${deleteBusy ? "Deleting…" : "Delete search"}</button>
+          <button type="button" data-search-action="cancel-edit"${disabled}>Cancel</button>
+        </div>`;
+      }
+      return `<article class="saved-search${isActive ? " active-search-item" : ""}" data-search-id="${esc(item.id)}">
+        <div class="saved-search-head">
+          <div class="saved-search-title">
+            <h3>${safeName}</h3>
+            <div class="saved-search-meta">
+              <span class="search-scope">${me.user ? "Synced to your account" : "Stored in this browser"}</span>
+              ${isActive ? '<span class="tag match">Active</span>' : ""}
+            </div>
+          </div>
+          ${actions}
+        </div>
+        <p class="search-summary">${esc(searchSettingsSummary(item.settings).join(" · "))}</p>
+        ${editForm}
+      </article>`;
+    })
+    .join("");
+  icons();
+}
+function renderSearchesView() {
+  const viewHost = el("searchesView");
+  if (!viewHost) return;
+  el("searchCount").textContent = profile.searches.length;
+  el("searchesStorage").textContent = me.user
+    ? `Signed in as @${me.user.login}. Saved searches are stored in your MergeWise account and synchronize across sessions using this server. Guest searches in this browser are kept separate and are not merged automatically.`
+    : "You are browsing as a guest. Saved searches are stored only in this browser. Sign in to store them in your MergeWise account; guest searches are not merged into an account automatically.";
+  el("saveSearchName").disabled = !!searchBusy || searchListLoading;
+  el("saveSearchButton").disabled = !!searchBusy || searchListLoading;
+  el("saveSearchButton").textContent =
+    searchBusy === "create" ? "Saving…" : "Save current search";
+  renderCurrentSearchSummary();
+  renderSearchDataNotice();
+  renderSearchMessages();
+  renderSavedSearchesList();
+}
+function focusSearchAction(id, action) {
+  if (!id) return false;
+  const node = [...document.querySelectorAll("[data-search-id]")]
+    .find((item) => item.dataset.searchId === id)
+    ?.querySelector(`[data-search-action="${action}"]`);
+  if (node instanceof HTMLElement) {
+    node.focus();
+    return true;
+  }
+  return false;
+}
+function applySearchMutationResult(result) {
+  if (Array.isArray(result?.searches)) {
+    const normalized = normalizeSavedSearches(result.searches);
+    profile.searches = normalized.searches;
+    searchDataIssues = normalized.issues;
+  }
+  if (Number.isInteger(result?.searchesRevision))
+    profile.searchesRevision = result.searchesRevision;
+  if (Array.isArray(result?.saved)) profile.saved = result.saved;
+  if (
+    activeSearchId &&
+    !profile.searches.some((item) => item.id === activeSearchId)
+  ) {
+    activeSearchId = null;
+    activeSearchNotes = [];
+  }
+  el("searchCount").textContent = profile.searches.length;
+  cacheProfile();
+  renderActiveSearch();
+}
+async function reloadAccountSearches() {
+  if (!me.user) return;
+  searchListLoading = true;
+  renderSearchesView();
+  try {
+    const remote = await api("me");
+    if (remote.user?.id !== me.user.id) {
+      location.reload();
+      return;
+    }
+    if (remote.profile) {
+      applyRemoteSearches(remote.profile, false);
+      cacheProfile();
+    }
+  } catch (e) {
+    searchError =
+      (searchError ? searchError + " " : "") +
+      "Could not refresh the latest saved searches: " +
+      e.message;
+  } finally {
+    searchListLoading = false;
+    renderSearchesView();
+  }
+}
+function clearSearchFeedback() {
+  searchError = "";
+  searchStatus = "";
+}
+async function createSavedSearch() {
+  clearSearchFeedback();
+  const validatedName = validateSearchName(el("saveSearchName").value);
+  if (!validatedName.ok) {
+    searchError = validatedName.error;
+    renderSearchesView();
+    el("saveSearchName").focus();
+    return;
+  }
+  if (findSearchByName(profile.searches, validatedName.name)) {
+    searchError = "A saved search with that name already exists.";
+    renderSearchesView();
+    el("saveSearchName").focus();
+    return;
+  }
+  if (profile.searches.length >= MAX_SAVED_SEARCHES) {
+    searchError = `You can save up to ${MAX_SAVED_SEARCHES} searches. Delete one before saving another.`;
+    renderSearchesView();
+    return;
+  }
+  const settings = normalizeSearchSettings(currentDiscoverSettings()).settings;
+  searchBusy = "create";
+  renderSearchesView();
+  let focusId = null;
+  let saved = false;
+  let storageFailed = false;
+  try {
+    if (me.user) {
+      const result = await write({
+        action: "search-create",
+        name: validatedName.name,
+        settings,
+        revision: profile.searchesRevision,
+      });
+      applySearchMutationResult(result);
+      focusId = profile.searches.find(
+        (item) => item.name === validatedName.name,
+      )?.id;
+    } else {
+      const now = new Date().toISOString();
+      const record = {
+        id:
+          (globalThis.crypto?.randomUUID?.() ||
+            Date.now().toString(36) +
+              Math.random().toString(36).slice(2)).replace(
+            /[^A-Za-z0-9_-]/g,
+            "",
+          ).slice(0, 64) || "search-" + Date.now(),
+        name: validatedName.name,
+        settings,
+        createdAt: now,
+        updatedAt: now,
+      };
+      profile.searches.unshift(record);
+      profile.searchesRevision = (profile.searchesRevision || 0) + 1;
+      focusId = record.id;
+      storageFailed = !cacheProfile();
+      el("searchCount").textContent = profile.searches.length;
+    }
+    saved = true;
+    activeSearchId = focusId;
+    activeSearchNotes = [];
+    el("saveSearchName").value = "";
+    searchStatus = me.user
+      ? `Saved “${validatedName.name}” to your account.`
+      : storageFailed
+        ? `Saved “${validatedName.name}” for this tab only because browser storage is unavailable.`
+        : `Saved “${validatedName.name}” in this browser.`;
+    renderActiveSearch();
+  } catch (e) {
+    searchError = "Could not save search. " + e.message;
+    if (e.code === "stale-searches") {
+      searchError += " Latest saved searches loaded; review them and save again.";
+      await reloadAccountSearches();
+    }
+  } finally {
+    searchBusy = null;
+    renderSearchesView();
+    if (saved && focusId) focusSearchAction(focusId, "run");
+    else if (searchError) el("saveSearchName").focus();
+  }
+}
+function startRenameSearch(id) {
+  const item = profile.searches.find((search) => search.id === id);
+  if (!item) return;
+  clearSearchFeedback();
+  searchEdit = { type: "rename", id, value: item.name };
+  renderSearchesView();
+  const input = el("renameSearchInput");
+  if (input) {
+    input.focus();
+    input.select();
+  }
+}
+function cancelSearchEdit() {
+  const id = searchEdit?.id;
+  const action = searchEdit?.type === "rename" ? "rename" : "delete";
+  searchEdit = null;
+  clearSearchFeedback();
+  renderSearchesView();
+  focusSearchAction(id, action);
+}
+async function saveRenameSearch(id) {
+  if (!searchEdit || searchEdit.type !== "rename" || searchEdit.id !== id)
+    return;
+  const input = el("renameSearchInput");
+  const value = input?.value ?? searchEdit.value ?? "";
+  searchEdit.value = value;
+  clearSearchFeedback();
+  const validatedName = validateSearchName(value);
+  if (!validatedName.ok) {
+    searchError = validatedName.error;
+    renderSearchesView();
+    el("renameSearchInput")?.focus();
+    return;
+  }
+  const item = profile.searches.find((search) => search.id === id);
+  if (!item) {
+    searchEdit = null;
+    searchError = "That saved search no longer exists.";
+    renderSearchesView();
+    return;
+  }
+  if (findSearchByName(profile.searches, validatedName.name, id)) {
+    searchError = "A saved search with that name already exists.";
+    searchEdit.value = value;
+    renderSearchesView();
+    el("renameSearchInput")?.focus();
+    return;
+  }
+  searchBusy = "rename";
+  renderSearchesView();
+  let completed = false;
+  try {
+    if (me.user) {
+      const result = await write({
+        action: "search-rename",
+        id,
+        name: validatedName.name,
+        revision: profile.searchesRevision,
+      });
+      applySearchMutationResult(result);
+    } else {
+      item.name = validatedName.name;
+      item.updatedAt = new Date().toISOString();
+      profile.searchesRevision = (profile.searchesRevision || 0) + 1;
+      cacheProfile();
+    }
+    searchEdit = null;
+    searchStatus = `Renamed saved search to “${validatedName.name}”.`;
+    completed = true;
+  } catch (e) {
+    searchError = "Could not rename saved search. " + e.message;
+    if (e.code === "stale-searches") {
+      searchError += " Latest saved searches loaded.";
+      searchEdit = null;
+      await reloadAccountSearches();
+    } else {
+      searchEdit.value = value;
+    }
+  } finally {
+    searchBusy = null;
+    renderSearchesView();
+    if (completed) focusSearchAction(id, "rename");
+    else if (searchEdit) el("renameSearchInput")?.focus();
+  }
+}
+function startDeleteSearch(id) {
+  const item = profile.searches.find((search) => search.id === id);
+  if (!item) return;
+  clearSearchFeedback();
+  searchEdit = { type: "delete", id };
+  renderSearchesView();
+  focusSearchAction(id, "confirm-delete");
+}
+async function confirmDeleteSearch(id) {
+  if (!searchEdit || searchEdit.type !== "delete" || searchEdit.id !== id)
+    return;
+  clearSearchFeedback();
+  const item = profile.searches.find((search) => search.id === id);
+  if (!item) {
+    searchEdit = null;
+    searchError = "That saved search no longer exists.";
+    renderSearchesView();
+    return;
+  }
+  const name = item.name;
+  searchBusy = "delete";
+  renderSearchesView();
+  let completed = false;
+  try {
+    if (me.user) {
+      const result = await write({
+        action: "search-delete",
+        id,
+        revision: profile.searchesRevision,
+      });
+      applySearchMutationResult(result);
+    } else {
+      profile.searches = profile.searches.filter(
+        (search) => search.id !== id,
+      );
+      profile.searchesRevision = (profile.searchesRevision || 0) + 1;
+      cacheProfile();
+    }
+    if (activeSearchId === id) {
+      activeSearchId = null;
+      activeSearchNotes = [];
+    }
+    searchEdit = null;
+    searchStatus = `Deleted saved search “${name}”.`;
+    completed = true;
+    renderActiveSearch();
+  } catch (e) {
+    searchError = "Could not delete saved search. " + e.message;
+    if (e.code === "stale-searches") {
+      searchError += " Latest saved searches loaded.";
+      searchEdit = null;
+      await reloadAccountSearches();
+    }
+  } finally {
+    searchBusy = null;
+    renderSearchesView();
+    if (completed) {
+      if (!focusSearchAction(profile.searches[0]?.id, "run"))
+        el("searchesHeading")?.focus();
+    }
+  }
+}
+function applySearchSettings(settings) {
+  const normalized = normalizeSearchSettings(settings);
+  const next = { ...normalized.settings };
+  const notes = [...normalized.changes];
+  if (next.low && !me.user) {
+    next.low = false;
+    notes.push("Low competition requires signing in, so it was turned off.");
+  }
+  el("query").value = next.q;
+  profile.tech = [...next.tech];
+  chips();
+  el("first").checked = next.first;
+  el("free").checked = next.free;
+  el("low").checked = next.low;
+  for (const key of choices) el(key).value = next[key];
+  for (const key of metrics) el(key).value = next[key];
+  return { settings: next, notes: [...new Set(notes)] };
+}
+function runSavedSearch(id) {
+  const item = profile.searches.find((search) => search.id === id);
+  if (!item) {
+    searchError = "That saved search no longer exists. Refresh the list.";
+    renderSearchesView();
+    return;
+  }
+  const applied = applySearchSettings(item.settings);
+  activeSearchId = item.id;
+  activeSearchNotes = [
+    ...new Set([...(item.notes || []), ...applied.notes]),
+  ];
+  searchEdit = null;
+  clearSearchFeedback();
+  view("discover");
+  notify(`Running saved search “${item.name}”.`);
+  el("activeSearch").focus({ preventScroll: true });
+}
+function renderActiveSearch() {
+  const host = el("activeSearch");
+  if (!host) return;
+  if (current !== "discover" || !activeSearchId) {
+    host.hidden = true;
+    host.innerHTML = "";
+    return;
+  }
+  const item = profile.searches.find((search) => search.id === activeSearchId);
+  if (!item) {
+    host.hidden = true;
+    host.innerHTML = "";
+    return;
+  }
+  const modified =
+    searchSettingsKey(currentDiscoverSettings()) !==
+    searchSettingsKey(item.settings);
+  const notes = [
+    ...new Set([...activeSearchNotes, ...(item.notes || [])]),
+  ];
+  host.hidden = false;
+  host.innerHTML = `<div class="active-search-copy">
+    <span class="active-search-label">Saved search</span>
+    <strong>${esc(item.name)}</strong>
+    <span class="active-search-state${modified ? "" : " ok"}">${
+      modified
+        ? "Modified – current filters differ from the saved search."
+        : "Active – current filters match this saved search."
+    }</span>
+    ${notes.length ? `<span class="active-search-note">Adjusted when run: ${esc(notes.join(" "))}</span>` : ""}
+  </div>
+  <div class="active-search-actions">
+    <button type="button" class="link" data-search-banner-action="restore">Run saved search</button>
+    <button type="button" class="link" data-search-banner-action="dismiss">Dismiss</button>
+  </div>`;
+  icons();
 }
 function chips() {
   el("chips").innerHTML = [
@@ -259,7 +1111,8 @@ function pullStatus(ref, detail = false) {
   const label = claims[0].active ? "Possible claim" : "Interest expressed";
   if (!detail)
     return (
-      prs + `<button class="claim" data-action="preview">${label} →</button>`
+      prs +
+      `<button class="claim" data-action="preview" aria-label="${label} for ${esc(ref)}">${label} →</button>`
     );
   return (
     prs +
@@ -283,7 +1136,7 @@ function prLabel(ref, detail = false) {
   const label =
     links.count + " open linked PR" + (links.count === 1 ? "" : "s");
   if (!detail)
-    return `<button class="hasPull" data-action="preview">${label} →</button>`;
+    return `<button class="hasPull" data-action="preview" aria-label="${label} for ${esc(ref)}">${label} →</button>`;
   return `<strong>${label}</strong>${links.pulls.map((pr) => `<a target="_blank" rel="noopener" href="${esc(pr.url)}">#${pr.number} · ${pr.isDraft ? "Draft · " : ""}${esc(pr.title)}</a>`).join("")}${links.count > links.pulls.length ? "Showing the first five. See GitHub for all links." : ""}`;
 }
 function checkLinks(data) {
@@ -471,7 +1324,9 @@ el("retryRepos").onclick = () => {
 };
 
 function render() {
+  if (current === "searches") return;
   el("count").textContent = profile.saved.length;
+  if (current === "discover") renderActiveSearch();
   const data = current === "saved" ? profile.saved : items;
   const speed = speedFilter(data);
   const low = lowCompetition();
@@ -492,11 +1347,12 @@ function render() {
             ? `<div class="reason">${icon("sparkles")} Matches ${esc(i.matches.join(" · "))}</div>`
             : "";
         const explanationBtn = personal
-          ? `<button class="why-btn right" data-action="why" aria-label="Why this issue?" style="padding: 6px 10px; font-size: 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 7px; color: var(--ink);">${icon("information")} Why?</button>`
+          ? `<button class="why-btn right" data-action="why" aria-label="Why this issue? ${esc(i.title)}" style="padding: 6px 10px; font-size: 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 7px; color: var(--ink);">${icon("information")} Why?</button>`
           : "";
-        return `<article data-index="${k}"><div class="repo row"><img alt="" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} &nbsp; #${i.number}</span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}">${icon("bookmark")}</button></div>
+        const issueLabel = `${esc(i.repo)} #${i.number} ${esc(i.title)}`;
+        return `<article data-index="${k}"><div class="repo row"><img alt="" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} &nbsp; #${i.number}</span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}: ${issueLabel}">${icon("bookmark")}</button></div>
  <button class="title" data-action="preview">${esc(i.title)}</button>${reason}${speed ? `<div class="reason">Medians · ${speed.matches.get(i.repo)}</div>` : ""}${explanationBtn}<div class="tags">${me.user ? `<span class="pullBadge" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i))}</span>` : ""}${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
- <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener">GitHub ${icon("arrow-up-right")}</a></div>
+ <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics" aria-label="Repository insights for ${esc(i.repo)} (issue #${i.number})">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.repo)} issue #${i.number} on GitHub (opens in a new tab)">GitHub ${icon("arrow-up-right")}</a></div>
  <div class="explanation-section" hidden></div></article>`;
       })
       .join("") ||
@@ -512,10 +1368,23 @@ function showSearchLimit(until, next, partial) {
   const text = partial ? "Some skill searches are missing. " : "";
   const retry = el("retrySearch");
   retry.onclick = () => load(next);
+  const announce = el("limitAnnounce");
+  let announced = "";
+  announce.textContent = "";
+  function announceOnce(kind, message) {
+    if (announced === kind) return;
+    announced = kind;
+    const apply = () => {
+      if (!banner.hidden && announced === kind)
+        announce.textContent = message;
+    };
+    if (kind === "limit") setTimeout(apply, 30);
+    else apply();
+  }
   function tick() {
     const seconds = Math.ceil((until - Date.now()) / 1000);
     retry.disabled = seconds > 0;
-    el("limitText").textContent =
+    const message =
       text +
       (seconds > 0
         ? "GitHub rate limit reached. Retry in " +
@@ -524,6 +1393,8 @@ function showSearchLimit(until, next, partial) {
           String(seconds % 60).padStart(2, "0") +
           "."
         : "You can retry your search now.");
+    el("limitText").textContent = message;
+    announceOnce(seconds > 0 ? "limit" : "ready", message);
     if (seconds <= 0) clearInterval(limitTimer);
   }
   limitTimer = setInterval(tick, 1000);
@@ -531,21 +1402,27 @@ function showSearchLimit(until, next, partial) {
 }
 async function load(next = false, alreadySaved = false) {
   const n = ++request;
+  clearInterval(limitTimer);
+  el("searchLimit").hidden = true;
+  el("more").hidden = true;
+  if (current === "searches") {
+    el("list").setAttribute("aria-busy", "false");
+    renderSearchesView();
+    return;
+  }
   if (!next) {
     el("competition").hidden = true;
     el("speedSummary").hidden = true;
     speedLimit = 5;
   }
-  clearInterval(limitTimer);
-  el("searchLimit").hidden = true;
-
-  el("more").hidden = true;
   if (current === "saved") {
+    el("list").setAttribute("aria-busy", "false");
     render();
     return;
   }
   if (current === "forYou" && !profile.developer) {
     items = [];
+    el("list").setAttribute("aria-busy", "false");
     el("list").innerHTML =
       '<div class="message">Your recommendations will appear here once you save your profile.</div>';
     return;
@@ -554,7 +1431,9 @@ async function load(next = false, alreadySaved = false) {
   if (current === "discover") {
     profile.prefs = Object.fromEntries(p);
     persist(alreadySaved);
+    renderActiveSearch();
   }
+  el("list").setAttribute("aria-busy", "true");
   if (!next) {
     el("more").disabled = false;
     el("more").textContent = "Load more";
@@ -609,6 +1488,7 @@ async function load(next = false, alreadySaved = false) {
     }
   } finally {
     if (n === request) {
+      el("list").setAttribute("aria-busy", "false");
       el("more").disabled = false;
       el("more").textContent = "Load more";
     }
@@ -643,14 +1523,16 @@ function showCriteria(d) {
   el("criteria").innerHTML = d
     ? `<div class="tags">${d.tech.map((t) => `<span class="tag match">${esc(t)}</span>`).join("") || "All technologies"}</div>
     <ul>${filters.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
-    ${d.tech.length > 1 ? "<p>Each page puts issues matching more skills first. Your sort order breaks ties.</p>" : ""}`
+    ${d.tech.length > 1 ? "<p>Each page puts issues matching more skills first. Your sort order breaks ties.</p>" : ""}
+    <p class="hint">These are your saved profile defaults. Current Discover filters and saved searches are separate and do not change them.</p>`
     : "<p>Save your skills and contribution preferences to start receiving recommendations.</p>";
   el("editFeed").textContent = d ? "Edit profile" : "Set up profile";
 }
 function view(tab, alreadySaved = false) {
   dialogVersion++;
   current = tab;
-  for (const id of ["discover", "forYou", "saved", "quickWins"]) {
+  if (tab !== "searches") searchEdit = null;
+  for (const id of ["discover", "forYou", "saved", "searches", "quickWins"]) {
     el(id).classList.toggle("active", id === tab);
     if (id === tab) el(id).setAttribute("aria-current", "page");
     else el(id).removeAttribute("aria-current");
@@ -659,19 +1541,47 @@ function view(tab, alreadySaved = false) {
     $(x).hidden = tab !== "discover";
   el("feedProfile").hidden = tab !== "forYou";
   if (tab === "forYou") showCriteria(profile.developer);
+  const searchesTab = tab === "searches";
+  $(".layout").hidden = searchesTab;
   $(".layout").style.display = tab === "saved" ? "block" : "";
   $(".layout").style.marginTop = tab !== "discover" ? "30px" : "";
+  el("searchesView").hidden = !searchesTab;
   el("heading").textContent = {
     saved: "Saved issues",
     forYou: "For You",
+    searches: "Saved searches",
     discover: "Open issues",
   }[tab];
+  if (searchesTab) renderSearchesView();
+  renderActiveSearch();
   load(false, alreadySaved);
 }
-for (const id of ["discover", "forYou", "saved"])
+for (const id of ["discover", "forYou", "saved", "searches"])
   el(id).onclick = () => view(id);
 el("editFeed").onclick = editProfile;
-el("filters").onclick = () => $("aside").classList.toggle("show");
+function openFilters(open, focus = true) {
+  const panel = $("aside");
+  panel.classList.toggle("show", open);
+  el("filters").setAttribute("aria-expanded", String(open));
+  if (!focus) return;
+  if (open) el("filterHeading").focus();
+  else el("filters").focus();
+}
+el("filters").onclick = () =>
+  openFilters(!$("aside").classList.contains("show"));
+el("closeFilters").onclick = () => openFilters(false);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || dialog.open) return;
+  const panel = $("aside");
+  if (!panel.classList.contains("show")) return;
+  if (
+    e.target instanceof Node &&
+    (panel.contains(e.target) || e.target === el("filters"))
+  ) {
+    e.preventDefault();
+    openFilters(false);
+  }
+});
 el("search").onsubmit = (e) => {
   e.preventDefault();
   load();
@@ -710,6 +1620,260 @@ const showQuickWins = () => {
 el("quickWinsBtn").onclick = showQuickWins;
 el("quickWins").onclick = showQuickWins;
 el("more").onclick = () => load(true);
+el("saveSearch").onsubmit = (e) => {
+  e.preventDefault();
+  createSavedSearch();
+};
+el("savedSearchesList").addEventListener("click", (e) => {
+  const button = e.target.closest("[data-search-action]");
+  if (!button) return;
+  const id = button.closest("[data-search-id]")?.dataset.searchId;
+  const action = button.dataset.searchAction;
+  if (action === "run") runSavedSearch(id);
+  else if (action === "rename") startRenameSearch(id);
+  else if (action === "delete") startDeleteSearch(id);
+  else if (action === "cancel-edit") cancelSearchEdit();
+  else if (action === "confirm-delete") confirmDeleteSearch(id);
+});
+el("savedSearchesList").addEventListener("submit", (e) => {
+  const form = e.target.closest(".rename-search");
+  if (!form) return;
+  e.preventDefault();
+  saveRenameSearch(form.dataset.searchId);
+});
+el("savedSearchesList").addEventListener("input", (e) => {
+  if (e.target.id === "renameSearchInput" && searchEdit?.type === "rename")
+    searchEdit.value = e.target.value;
+});
+el("activeSearch").addEventListener("click", (e) => {
+  const button = e.target.closest("[data-search-banner-action]");
+  if (!button) return;
+  if (button.dataset.searchBannerAction === "restore" && activeSearchId)
+    runSavedSearch(activeSearchId);
+  else if (button.dataset.searchBannerAction === "dismiss") {
+    activeSearchId = null;
+    activeSearchNotes = [];
+    renderActiveSearch();
+    const heading = el("heading");
+    heading.setAttribute("tabindex", "-1");
+    heading.focus();
+  }
+});
+function formatInsightHours(hours) {
+  if (!Number.isFinite(hours) || hours < 0) return "Unavailable";
+  if (hours === 0) return "0 hours";
+  if (hours < 24) return Math.round(hours * 10) / 10 + " hours";
+  return Math.round((hours / 24) * 10) / 10 + " days";
+}
+function insightMetric(label, metric) {
+  let value = "Unavailable",
+    sample = "Unavailable",
+    status = "unavailable";
+  if (metric && typeof metric === "object") {
+    if (!Number.isFinite(metric.n)) {
+      value = "Unavailable";
+      sample = "Unavailable";
+      status = "unavailable";
+    } else if (metric.n < 3 || !Number.isFinite(metric.h)) {
+      value = "Insufficient data";
+      sample =
+        metric.n + " observation" + (metric.n === 1 ? "" : "s");
+      status = "insufficient";
+    } else {
+      value = formatInsightHours(metric.h);
+      sample = metric.n + " observations";
+      status = "ready";
+    }
+  }
+  return `<div class="insight-metric" data-status="${status}">
+    <dt>${esc(label)}</dt>
+    <dd><strong>${esc(value)}</strong><span class="sample-size">${esc(sample)}</span></dd>
+  </div>`;
+}
+function renderInsights(r) {
+  const ctx = r?.context && typeof r.context === "object" ? r.context : {};
+  const stars =
+    Number.isFinite(ctx.stars) && ctx.stars >= 0
+      ? Number(ctx.stars).toLocaleString("en-US")
+      : "Unavailable";
+  const language =
+    typeof ctx.language === "string" && ctx.language.trim()
+      ? esc(ctx.language.trim())
+      : "Unavailable";
+  const openIssues =
+    Number.isFinite(ctx.openIssues) && ctx.openIssues >= 0
+      ? Number(ctx.openIssues).toLocaleString("en-US")
+      : "Unavailable";
+  let recent = "Unavailable";
+  const activityTime = Date.parse(ctx.recentActivity);
+  if (Number.isFinite(activityTime)) {
+    const iso = new Date(activityTime).toISOString();
+    recent = `<time datetime="${esc(iso)}">${esc(iso.slice(0, 10))} · ${esc(ago(iso))}</time>`;
+  }
+  const ext = r?.external && typeof r.external === "object" ? r.external : null;
+  let rate = "Unavailable",
+    summary = "External contributor PR data unavailable.",
+    meter = "",
+    threshold = "";
+  if (
+    ext &&
+    Number.isFinite(ext.merged) &&
+    Number.isFinite(ext.total)
+  ) {
+    summary = `${esc(ext.merged)} of ${esc(ext.total)} eligible closed PRs from outside contributors merged.`;
+    if (ext.percent === null || !Number.isFinite(ext.percent)) {
+      rate = "Insufficient data";
+      threshold =
+        ext.total < 3 ? "At least 3 eligible outside PRs are needed. " : "";
+    } else {
+      rate = Number(ext.percent) + "%";
+      meter = `<meter min="0" max="100" value="${Number(ext.percent)}" aria-label="External contributor merge rate"></meter>`;
+    }
+  }
+  const mergeCount = Number.isFinite(r?.mergeCount)
+    ? r.mergeCount
+    : Number.isFinite(r?.merge?.n)
+      ? r.merge.n
+      : null;
+  const prTotal = Number.isFinite(r?.total) ? r.total : null;
+  const overall =
+    mergeCount !== null && prTotal !== null
+      ? `Merged closed PRs: <b>${esc(mergeCount)} of ${esc(prTotal)}</b> <span class="sample-size">sample size: ${esc(prTotal)} closed PRs</span>`
+      : `Merged closed PRs: <b>Unavailable</b> <span class="sample-size">sample size: Unavailable</span>`;
+  return `${
+    r?.partial
+      ? '<p class="insight-warning" role="status">Some GitHub data was unavailable for this repository. Values marked Unavailable could not be fetched.</p>'
+      : ""
+  }
+  <section class="insight-section" aria-labelledby="contextTitle">
+    <h3 id="contextTitle">Repository context</h3>
+    <dl class="insight-context">
+      <div><dt>Stars</dt><dd>${esc(stars)}</dd></div>
+      <div><dt>Primary language</dt><dd>${language}</dd></div>
+      <div><dt>Open issues</dt><dd>${esc(openIssues)}</dd></div>
+      <div><dt>Recent activity</dt><dd>${recent}</dd></div>
+    </dl>
+  </section>
+  <section class="insight-section" aria-labelledby="metricsTitle">
+    <h3 id="metricsTitle">Response and delivery times</h3>
+    <dl class="insight-metrics">
+      ${insightMetric("Median first team reply time", r?.response)}
+      ${insightMetric("Median issue closure time", r?.closure)}
+      ${insightMetric("Median first PR review time", r?.review)}
+      ${insightMetric("Median PR merge time", r?.merge)}
+    </dl>
+  </section>
+  <section class="acceptance" aria-labelledby="rateTitle">
+    <h3 id="rateTitle">External contributor PR merge rate</h3>
+    <div class="rate">${esc(rate)}</div>
+    ${meter}
+    <div>${summary}</div>
+    <div class="lowHelp">${threshold}Based on closed PRs from the recent sample. GitHub author associations approximate outside contributors; bots are excluded.</div>
+  </section>
+  <section class="insight-section" aria-labelledby="overallTitle">
+    <h3 id="overallTitle">Overall closed pull requests</h3>
+    <p class="overall-merge">${overall}</p>
+  </section>
+  <div class="insight-notes">
+    <h3>About these figures</h3>
+    <ul>
+      <li>Closure uses non-PR issues among the 100 most recently updated closed issues and PRs. A closed issue may have been declined or closed without a fix.</li>
+      <li>Merge time uses merged PRs among the 50 most recently updated closed PRs. Open PRs are excluded.</li>
+      <li>First team reply and first PR review sample up to five external reports and five external PRs from those sets, examining only the first 100 comments or reviews per item.</li>
+      <li>Team membership approximates GitHub owner, member and collaborator associations; it is not an authoritative roster. Bots and unclassified authors are excluded from external samples.</li>
+      <li>The external merge rate counts human authors with NONE, FIRST_TIMER, FIRST_TIME_CONTRIBUTOR or CONTRIBUTOR associations. Each closed PR counts once; repeat contributors are not deduplicated.</li>
+      <li>At least 3 observations are needed for a median or percentage. Insufficient data is shown separately from zero. Historical statistics describe only this recent sample and cannot predict a particular issue or pull request.</li>
+      <li>Open issues uses GitHub's repository open issue count, which also includes open pull requests.</li>
+    </ul>
+  </div>`;
+}
+function loadInsights(repo) {
+  const existing = insightCache.get(repo);
+  if (existing?.value && existing.until > Date.now())
+    return Promise.resolve(existing.value);
+  if (existing?.promise) return existing.promise;
+  const promise = api("insights?" + new URLSearchParams({ repo })).then(
+    (value) => {
+      if (insightCache.size > 50)
+        insightCache.delete(insightCache.keys().next().value);
+      insightCache.set(repo, { value, until: Date.now() + 300000 });
+      return value;
+    },
+    (error) => {
+      if (insightCache.get(repo)?.promise === promise)
+        insightCache.delete(repo);
+      throw error;
+    },
+  );
+  insightCache.set(repo, { promise });
+  return promise;
+}
+async function openInsights(issue) {
+  if (!issue?.repo) return;
+  const repo = issue.repo;
+  const repoPath = String(repo)
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/");
+  popup(
+    `<section class="insights" data-repo="${esc(repo)}" aria-labelledby="insightsTitle">
+    <div class="insights-head"><h2 id="insightsTitle">Repository insights</h2>
+    <a class="repoLink" href="https://github.com/${esc(repoPath)}" target="_blank" rel="noopener" aria-label="Open ${esc(repo)} repository on GitHub (opens in a new tab)">${esc(repo)} ${icon("arrow-up-right")}</a></div>
+    <div id="stats" role="status" aria-live="polite"><p>Checking review and merge history…</p></div>
+  </section>`,
+  );
+  dialogIssue = issue;
+  const target = el("stats");
+  const version = dialogVersion;
+  try {
+    const r = await loadInsights(repo);
+    if (
+      !dialog.open ||
+      version !== dialogVersion ||
+      dialogIssue?.repo !== repo ||
+      !target.isConnected
+    )
+      return;
+    target.setAttribute("aria-live", "off");
+    target.innerHTML = renderInsights(r);
+    icons();
+  } catch (e) {
+    if (
+      !dialog.open ||
+      version !== dialogVersion ||
+      dialogIssue?.repo !== repo ||
+      !target.isConnected
+    )
+      return;
+    target.setAttribute("aria-live", "off");
+    target.innerHTML = `<p class="insight-warning" role="alert">Could not load repository insights: ${esc(e.message)}</p>`;
+  }
+}
+function showDetails(i) {
+  checkLinks([i]);
+  popup(
+    `<div class="preview-head">${icon("circle-dot")} ${esc(i.repo)} #${i.number}</div>
+    <section class="reader" tabindex="0" aria-labelledby="issueTitle"><h2 id="issueTitle">${esc(i.title).replace(/`([^`]+)`/g, "<code>$1</code>")}</h2>
+    <div class="pullDetail" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i), true)}</div>
+    <div class="markdown">${md.render(i.body || "No description provided.")}</div>
+    ${i.body?.length >= 6000 ? "<p>Preview limited to 6,000 characters. Continue on GitHub.</p>" : ""}</section>
+    <footer><button class="link" data-action="metrics" aria-label="Repository insights for ${esc(i.repo)}">${icon("activity")}Insights</button><a class="primary" href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.repo)} issue #${i.number} on GitHub (opens in a new tab)">Open on GitHub ${icon("arrow-up-right")}</a></footer>`,
+    true,
+  );
+  previewIssue = i;
+  for (const a of dialog.querySelectorAll(".markdown a")) {
+    try {
+      const url = new URL(a.getAttribute("href"), i.url);
+      if (!["https:", "http:"].includes(url.protocol)) throw Error();
+      a.href = url.href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+    } catch {
+      a.replaceWith(a.textContent);
+    }
+  }
+  enhanceCodeBlocks();
+}
 el("list").onclick = async (e) => {
   const action = e.target.closest("button")?.dataset.action;
   if (!action) return;
@@ -786,7 +1950,7 @@ el("list").onclick = async (e) => {
       repoInsights,
     );
     // Build explanation HTML
-    let html = `<div class="explanation-dialog"><h3>Why this issue?</h3>`;
+    let html = `<div class="explanation-dialog"><h3 id="dialogTitle">Why this issue?</h3>`;
 
     // Skill matches section
     if (skillData && skillData.count > 0) {
@@ -844,71 +2008,32 @@ el("list").onclick = async (e) => {
     return;
   }
 
-  if (action === "preview") {
-    checkLinks([i]);
-    popup(
-      `<div class="preview-head">${icon("circle-dot")} ${esc(i.repo)} #${i.number}</div>
-    <section class="reader" tabindex="0"><h2 id="issueTitle">${esc(i.title).replace(/`([^`]+)`/g, "<code>$1</code>")}</h2>
-    <div class="pullDetail" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i), true)}</div>
-    <div class="markdown">${md.render(i.body || "No description provided.")}</div>
-    ${i.body?.length >= 6000 ? "<p>Preview limited to 6,000 characters. Continue on GitHub.</p>" : ""}</section>
-    <footer><a class="primary" href="${esc(i.url)}" target="_blank" rel="noopener">Open on GitHub ${icon("arrow-up-right")}</a></footer>`,
-      true,
-    );
-    for (const a of dialog.querySelectorAll(".markdown a")) {
-      try {
-        const url = new URL(a.getAttribute("href"), i.url);
-        if (!["https:", "http:"].includes(url.protocol)) throw Error();
-        a.href = url.href;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-      } catch {
-        a.replaceWith(a.textContent);
-      }
-    }
+  if (action === "preview" || action === "details") {
+    showDetails(i);
     return;
   }
-  popup(
-    `<h2>Repository insights</h2>${esc(i.repo)}<div id="stats"><p>Checking review and merge history…</p></div>`,
-  );
-  const target = el("stats");
-  try {
-    const r = await api("insights?repo=" + encodeURIComponent(i.repo));
-    function metric(label, m) {
-      return `<p>${label} · <b>${m.n < 3 ? "Insufficient data" : m.h < 24 ? Math.round(m.h * 10) / 10 + " hours" : Math.round(m.h / 2.4) / 10 + " days"}</b> (${m.n})</p>`;
-    }
-    const { total, merged, percent } = r.external;
-    const rate = percent === null ? "Insufficient data" : percent + "%";
-    const summary = total
-      ? merged +
-        " of " +
-        total +
-        " closed PRs from outside contributors merged."
-      : "No eligible outside PRs in this sample.";
-    target.innerHTML =
-      `<section class="acceptance"><strong>External contributor merge rate</strong>
-      <div class="rate">${rate}</div>
-      ${percent === null ? "" : `<meter min="0" max="100" value="${percent}" aria-label="External contributor merge rate"></meter>`}
-      <div>${summary}</div>
-      <div class="lowHelp">${percent === null ? "At least 3 outside PRs are needed. " : ""}Based on the ${r.total} most recently updated closed PRs. GitHub author associations identify likely outside contributors. Bots are excluded.</div></section>` +
-      metric("Median first team reply", r.response) +
-      metric("Median issue closure", r.closure) +
-      metric("Median time to merge", r.merge) +
-      metric("Median first team review", r.review) +
-      `<p>${r.merge.n} of ${r.total} closed pull requests merged overall.</p><p class="repo">Sample from the last 100 updated closed issues and PRs, plus 50 closed PRs. Replies cover ${r.reports} external issue reports. Reviews cover up to ${r.sample} recent external PRs and count formal reviews by owners, members or collaborators. Medians exclude missing events and require three observations. Closure can include unresolved reports.</p>`;
-  } catch (e) {
-    target.textContent = e.message;
+  if (action === "metrics") {
+    openInsights(i);
+    return;
   }
 };
 function theme(n) {
   document.body.classList.toggle("night", n);
   el("theme").innerHTML = icon(n ? "sun" : "moon");
+  el("theme").setAttribute("aria-pressed", String(n));
+  el("theme").title = n ? "Switch to light theme" : "Switch to dark theme";
   icons();
 }
-theme(localStorage.theme === "dark");
+let darkTheme = false;
+try {
+  darkTheme = localStorage.theme === "dark";
+} catch {}
+theme(darkTheme);
 el("theme").onclick = () => {
   const n = !document.body.classList.contains("night");
-  localStorage.theme = n ? "dark" : "light";
+  try {
+    localStorage.theme = n ? "dark" : "light";
+  } catch {}
   theme(n);
 };
 async function detect() {
@@ -969,8 +2094,9 @@ async function editProfile() {
   popup(`<section id="editor">
     <h2>Developer profile</h2>
     <div class="row identity">${github} @${esc(me.user.login)}</div>
+    <p class="hint">These are your saved profile defaults for For You and <strong>Use profile</strong>. The current Discover search and saved searches are separate; running or renaming a saved search never changes these defaults.</p>
     <div class="group">
-      <div class="row"><strong>Skills</strong><small class="right" id="skillCount"></small></div>
+      <div class="row"><strong>Skills and technologies</strong><small class="right" id="skillCount" role="status" aria-live="polite"></small></div>
       <div id="skills" class="skillSet"></div>
       <form id="addSkill"><input id="skill" aria-label="Add skill" placeholder="Add a language or framework" list="languages" maxlength="30"><button class="link">Add skill</button></form>
       <div id="skillMessage" role="status"></div>
@@ -984,7 +2110,7 @@ async function editProfile() {
     </div>
     <div class="group"><strong>Maintainer responsiveness</strong><div class="lowHelp">Median times with at least 3 observations each.</div>
     <div class="profileFields">${metrics.map((k) => `<div><label for="edit-${k}">${metricNames[k]}</label><select id="edit-${k}">${el(k).innerHTML}</select></div>`).join("")}</div></div>
-    <p class="hint">Saving updates Discover. Select <strong>Use profile</strong> in Filters to restore your preferences anytime.</p>
+    <p class="hint">Saving updates these profile defaults and applies them to Discover while keeping the current keyword. It does not change saved searches. Select <strong>Use profile</strong> in Filters to restore these defaults anytime.</p>
     <div role="alert" id="saveError"></div>
     <div class="row group actions"><button class="link" id="out">Sign out</button><button class="right" id="cancelEdit">Cancel</button><button class="primary" id="saveEdit">Save profile</button></div>
   </section>`);
@@ -1050,6 +2176,7 @@ async function editProfile() {
   el("out").onclick = async () => {
     await sync;
     await api("logout", {});
+    clearSession();
     location.assign("/");
   };
   el("saveEdit").onclick = async () => {
@@ -1110,15 +2237,23 @@ async function editProfile() {
 
 async function init() {
   try {
+    await finishLogin();
     me = await api("me");
   } catch (e) {
     notify(e.message);
   }
-  el("login").innerHTML = github + esc(me.user?.login || "Sign in with GitHub");
+  el("login").innerHTML =
+    github +
+    `<span class="login-name">${esc(me.user?.login || "Sign in with GitHub")}</span>`;
+  el("login").classList.toggle("signed-in", !!me.user);
+  if (!me.user) {
+    el("login").title = "Sign in with GitHub";
+    el("login").setAttribute("aria-label", "Sign in with GitHub");
+  }
   el("login").onclick = () => {
     if (me.user) {
       editProfile();
-    } else if (me.enabled) location.assign("/login");
+    } else if (me.enabled) startLogin().catch((error) => notify(error.message));
     else
       popup(
         "<h2>GitHub sign-in needs setup</h2><p>This local server needs GitHub OAuth credentials. See README.md for setup instructions. You can search and save issues on this device without signing in.</p>",
@@ -1142,13 +2277,20 @@ async function init() {
   el("forYou").hidden = !me.user;
   el("lowOption").hidden = !me.user;
   el("detect").hidden = !me.user;
-  profile =
-    me.profile ||
-    JSON.parse(localStorage.getItem("mw" + (me.user?.id || "")) || "null") ||
-    profile;
+  el("filterSourceNote").textContent = me.user
+    ? "These are the current search filters. Use profile restores your saved defaults; saved searches are separate and never change your profile defaults."
+    : "These are the current search filters. Saved searches store these settings in this browser; saved profile defaults require signing in.";
+  const loadIssues = [];
+  const rawProfile = me.profile ?? loadCachedProfile(me.user?.id, loadIssues);
+  profile = normalizeStoredProfile(rawProfile, loadIssues);
+  searchDataIssues = loadIssues;
   el("useProfile").hidden = !me.user || !profile.developer;
   if (me.user) {
     el("login").title = "Edit developer profile";
+    el("login").setAttribute(
+      "aria-label",
+      `Developer profile for @${me.user.login}`,
+    );
     el("login").setAttribute("aria-haspopup", "dialog");
     el("login").insertAdjacentHTML("beforeend", icon("chevron-down"));
   }
@@ -1162,10 +2304,12 @@ async function init() {
   if (p) {
     for (const f of checks) el(f).checked = !!p[f];
     for (const f of [...choices, ...metrics]) el(f).value = p[f] ?? "";
-    el("query").value = p.q;
+    el("query").value = p.q ?? "";
   }
   el("count").textContent = profile.saved.length;
+  el("searchCount").textContent = profile.searches.length;
   chips();
+  renderSearchesView();
   icons();
   if (me.user && !p) {
     await detect();

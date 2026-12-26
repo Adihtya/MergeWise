@@ -3,19 +3,27 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "test": "node --test tests.mjs",
-    "start": "node --env-file-if-exists=.env server.mjs"
+    "test": "node --test tests.mjs storage.test.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test:firestore": "node --test firestore-emulator.test.mjs",
+    "build:hosting": "node scripts/build-free.mjs",
+    "test:split": "node --test split-host.test.mjs",
+    "test:deployment": "node --test free-config.test.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@speed-highlight/core": "^1.2.24",
+    "firebase-admin": "^14.7.0",
+    "firebase-functions": "^7.4.1",
     "lucide": "^1.96.0",
     "markdown-it": "^15.2.1"
   },
   "devDependencies": {
     "playwright": "^1.66.1",
     "prettier": "^3.10.3"
-  }
+  },
+  "main": "firebase-entry.mjs"
 }
