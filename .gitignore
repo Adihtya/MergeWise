@@ -2,3 +2,16 @@ node_modules/
 .env
 work/
 *.sqlite*
+
+.firebase/
+*debug.log
+.env.*
+!.env.example
+
+.secret.local
+
+.firebase-build/
+
+# Backend service account credentials (upload only as a Render secret file)
+firebase-admin.json
+*service-account*.json

@@ -89,8 +89,11 @@ export function githubClient(fetcher = fetch, now = Date.now) {
           r.status === 403 &&
           !retry &&
           !/rate limit|abuse detection/i.test(message)
-        )
-          throw Error("GitHub denied access to this resource.");
+        ) {
+          const error = Error("GitHub denied access to this resource.");
+          error.status = r.status;
+          throw error;
+        }
         if (!exhausted || /secondary rate limit/i.test(message)) {
           a.delay =
             retry > 0 ? retry : Math.min(900000, Math.max(60000, a.delay * 2));
@@ -99,13 +102,15 @@ export function githubClient(fetcher = fetch, now = Date.now) {
         } else if (retry > 0) a[resource] = Math.max(a[resource], time + retry);
         throw new RateLimit(Math.max(a.all, a[resource]));
       }
-      throw Error(
+      const error = Error(
         r.status === 422
           ? "GitHub could not run this search. Try fewer filters."
           : r.status === 401
             ? "Please sign out and reconnect GitHub."
             : "GitHub is unavailable (" + r.status + "). Please retry.",
       );
+      error.status = r.status;
+      throw error;
     } finally {
       a.pending--;
       release();

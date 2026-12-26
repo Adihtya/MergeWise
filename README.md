@@ -18,19 +18,41 @@ On first sign-in MergeWise suggests up to five technologies. Existing accounts c
 - MergeWise checks up to ten recent nonempty, unarchived public non-forks. It reads up to three small `package.json` or `requirements.txt` files per repository, including nested projects up to three directories deep. It recognizes tools such as React, Next.js, Express, Tailwind, Django, Flask and FastAPI. Other dependency formats and deeper folders are skipped.
 - Detection results are cached for 30 minutes. The manifest scan has a ten-second budget and can return partial results if files are unavailable.
 
- Guest bookmarks and preferences stay in this browser. Account preferences and issue snapshots are stored separately in local SQLite with a browser copy. Sessions are held in memory and expire after a day or a restart.
+ Guest bookmarks, preferences and saved searches stay in this browser. Account preferences, saved searches and issue snapshots are stored separately in local SQLite with a browser copy. Sessions are held in memory and expire after a day or a restart.
 
 ## Developer profile
 
 While signed in, select your username to open **Developer profile**. Choose up to five skills from GitHub suggestions or add your own. Leave the list empty to search across all technologies. Set good first issue and assignment preferences, issue type, date range and sorting. **Save profile** applies the settings to Discover and keeps the current keyword. Cancel or close to discard edits.
 
-The saved profile is separate from the last search. Changing filters, resetting them or running Detect from GitHub leaves your saved choices intact. Select **Use profile** in Filters to restore them. Your profile and bookmarks are stored on this MergeWise server.
+The saved profile is separate from the last search. Changing filters, resetting them, running a saved search or using Detect from GitHub leaves your saved choices intact. Select **Use profile** in Filters to restore them. Your profile and bookmarks are stored on this MergeWise server.
+
+Three kinds of state stay separate:
+
+- **Saved developer profile defaults** are used by For You and by **Use profile**. Editing and saving the profile updates these defaults.
+- **Current Discover search** is the live keyword and filter form. It is remembered as the last Discover search on this device/account, but changing it never edits the saved developer profile.
+- **Saved searches** store a named snapshot of Discover settings. Running, renaming or deleting one never edits the saved developer profile or bookmarks.
+
+## Saved searches
+
+Select **Searches** in the navigation to save the current Discover search. A saved search stores the keyword, selected technologies, issue type, date posted, sort order, Good first issue, Unassigned only, Low competition and maintainer-responsiveness limits. It does not store loaded results, transient expansion state or issue snapshots. Up to 25 searches can be saved with names up to 60 characters; names are trimmed and matched case-insensitively, so empty or duplicate names are rejected.
+
+Select **Run** to restore all stored settings and perform a fresh search. Discover shows the active saved search in a banner. If current filters are changed later the banner marks the search as modified and offers **Run saved search** to restore the snapshot again. Older or unavailable settings are normalized and listed when the search runs or loads. Low competition is turned off with an explanation for guests because it requires GitHub-backed checks. Rename and Delete are available for every saved search; Delete requires confirmation.
+
+Storage depends on account state:
+
+- **Guests** keep saved searches in this browser only, alongside guest bookmarks and last search preferences. They survive reloads in the same browser but not clearing site storage or using another browser.
+- **Signed-in users** store saved searches in their MergeWise account on this server and can see them from other sessions connected to the same server. A browser cache is kept under the signed-in account key so the list is available briefly while reconnecting.
+- Guest searches are never merged into an account automatically, and an account's saved searches never overwrite guest data in the same browser. To move a guest search into an account, sign in, recreate it with **Save current search** and delete the guest copy if desired.
+
+Saved searches use an optimistic revision per account. Creating, renaming or deleting a search sends the revision the page last loaded. If another session changed saved searches first, the server rejects the stale change with a conflict message, reloads the latest list and keeps the name in the form so it can be retried without a silent overwrite. Duplicate names, the 25-search limit, invalid settings, expired sessions and offline failures show visible errors instead of changing the local list.
+
+Stored profiles from older versions are preserved: saved searches and their revision are optional additions in the existing profile JSON record. Older or malformed search entries are skipped or normalized with a notice, while existing bookmarks, skills, last Discover preferences and developer profile defaults remain intact. If browser storage is blocked, guest searches still work for the current tab with a warning that they will not persist. Running a saved search uses the normal search cache and rate-limit handling.
 
 ## Account synchronization
 
-Sign in with the same GitHub account on browsers connected to the same MergeWise server. Visible tabs check for bookmark and developer profile changes on focus and every 15 seconds. Checks pause while a dialog is open. For You updates automatically. Discover keeps your current search until you choose **Use profile**.
+Sign in with the same GitHub account on browsers connected to the same MergeWise server. Visible tabs check for bookmark, developer profile and saved-search changes on focus and every 15 seconds. Checks pause while a dialog is open. For You updates automatically. Discover keeps your current search until you choose **Use profile** or run a saved search. While you are editing, renaming, deleting or loading saved searches, background refreshes do not replace the list under you; the next refresh reconciles when the interaction finishes.
 
-Bookmark changes apply to individual issue URLs. Saving a search cannot replace your bookmarks or developer profile. If another session changes the profile while you edit it, MergeWise rejects the outdated save. Reload and reapply your edits to the latest profile.
+Bookmark changes apply to individual issue URLs. Saving a search cannot replace your bookmarks or developer profile. Search settings are updated independently from the saved developer profile. If another session changes the profile while you edit it, MergeWise rejects the outdated save. Saved search conflicts are handled by revision as described above. Reload and reapply profile edits to the latest profile.
 
 ## For You
 
@@ -41,10 +63,17 @@ Each page combines up to 20 results per skill. Issues matching more skills appea
 ## Discovery and insights
 
 - Select up to five technologies. Common languages match the repository language, while frameworks and custom terms search issue titles and descriptions. Results combine any selected technology with the keyword and active filters. Defaults require the good first issue label and no assignee. Reset clears all filters.
-- Click a title to preview up to 6,000 characters. Open GitHub for current status, linked PRs and full discussion. Unassigned does not guarantee unclaimed. Saved issues are snapshots.
-- GitHub search is cached for 90 seconds and limited to 1,000 results per technology. Insights are cached for 30 minutes and can use up to 12 requests per repository. Guest limits are shared by IP.
-- Closure uses non-PR entries among the 100 most recently updated closed issues and PRs. Merge time uses merged entries among 50 recently updated closed PRs. Open work is excluded. A closed issue may have been declined.
-- First replies and formal reviews sample up to five external reports and five external PRs from those sets. Only the first 100 comments or reviews per item are examined. Team membership is approximated from GitHub owner, member and collaborator associations. Missing responses are excluded. Fewer than three observations yield insufficient data. Historical medians cannot predict a particular review.
+- Click a title to preview up to 6,000 characters. Select **Insights** on a card or inside the preview to open the repository dashboard. Open GitHub for current status, linked PRs and full discussion. Unassigned does not guarantee unclaimed. Saved issues are snapshots.
+- Repository insights show stars, primary language, open issues and recent activity when GitHub supplies them. The open issue count is GitHub's repository count and also includes open pull requests. The dashboard also shows medians for first team reply, issue closure, first PR review and PR merge time, each with its sample size. It shows the external contributor PR merge rate with merged/total counts and the overall number of merged closed PRs in the sample with the closed-PR sample size.
+- GitHub search is cached for 90 seconds and limited to 1,000 results per technology. Insights are cached for 30 minutes and a full dashboard can use up to 13 requests per repository (two lists, repository metadata, up to five issue-comment requests and up to five PR-review requests). Maintainer-responsiveness filters request only the selected metrics. Guest limits are shared by IP.
+- Issue closure uses non-PR entries among the 100 most recently updated closed issues and PRs. Merge time uses merged entries among 50 recently updated closed PRs. Open work is excluded. A closed issue may have been declined, closed as duplicate or closed without a fix, so closure time is not a guarantee of resolution.
+- First team reply and first PR review sample up to five external reports and five external PRs from those sets. Only the first 100 comments or reviews per item are examined. Reviews that are pending or have no submission time are excluded, and the earliest qualifying team event is used even when GitHub returns events out of order. Missing or invalid dates and failed per-item requests are excluded and mark the dashboard as partial. Team membership is approximated from GitHub owner, member and collaborator associations and is not an authoritative roster. Fewer than three observations yield insufficient data, separate from zero and from unavailable data. Historical medians describe only the recent sample and cannot predict a particular issue or review.
+
+## Code blocks in issue previews
+
+Issue Markdown is rendered with HTML disabled and unsafe links remain filtered. Fenced code blocks with a recognized language are syntax-highlighted locally with `@speed-highlight/core` (CC0, copied to `public/highlight.js`; no external requests) and work with the existing Content Security Policy. Supported aliases include JavaScript/TypeScript, Python, Bash, JSON, CSS, HTML/XML, Go, Rust, Java, C/C++, SQL, YAML, TOML, Markdown, Diff, Dockerfile, Makefile, Lua, Perl, HTTP, INI, CSV, Git, log, regular expressions and assembly. Unknown or omitted language labels render as readable plain text, keeping the requested label when one was supplied.
+
+Every fenced or indented code block has a language header and an accessible **Copy** button. Copy writes the original source, preserving indentation, blank lines, special characters and trailing line breaks, and reports success or failure visibly and through a live status region. It uses the Clipboard API when available and falls back to a temporary selection inside the open dialog. Clipboard permissions or browser policy can make both methods fail; in that case select the code and copy it manually. The highlighter is a lightweight tokenizer rather than a parser, so highlighting is approximate. Inline code is not highlighted or given a Copy button. Issue previews are limited to the first 6,000 characters, so code beyond that limit is not shown or copied.
 
 ## Linked pull requests
 
@@ -68,13 +97,13 @@ The summary counts the issues loaded so far. Pending and unavailable checks stay
 
 Open **Insights** on an issue to see how many closed pull requests from outside contributors were merged. MergeWise uses up to 50 closed PRs ordered by most recent update, including closed drafts. Each PR counts once. Open PRs do not count. A percentage appears only with at least three qualifying PRs.
 
-The estimate includes human authors with GitHub associations NONE, FIRST_TIMER, FIRST_TIME_CONTRIBUTOR or CONTRIBUTOR. It excludes owners, members, collaborators, bots and unclassified authors. Association is an approximation. The sample can include repeat contributors and PRs closed as duplicates or withdrawn, so the rate cannot predict your own outcome.
+The estimate includes human authors with GitHub associations NONE, FIRST_TIMER, FIRST_TIME_CONTRIBUTOR or CONTRIBUTOR. It excludes owners, members, collaborators, bots and unclassified authors. Association is GitHub's approximation of repository membership and is not authoritative. Each eligible closed PR contributes once to the numerator and denominator; repeat contributors are not deduplicated. The sample can include PRs closed as duplicates or withdrawn and is limited to the most recently updated closed PRs, so it describes that sample and cannot predict your own outcome.
 
 ## Maintainer responsiveness
 
 Choose a maximum median time for first team reply, first PR review or PR merge in Discover. Save limits in your profile to apply them to For You. Each selected metric must meet its limit with at least three observations. The summary separates insufficient samples, unavailable data and medians above your limit. Saved bookmarks remain visible.
 
-MergeWise starts with five distinct repositories from the loaded issues. Select **Check next 5 repositories** to expand coverage. The filters use the same samples as Repository Insights, and combined checks may take several seconds per repository. Historical medians do not guarantee a response.
+MergeWise starts with five distinct repositories from the loaded issues. Select **Check next 5 repositories** to expand coverage. The filters use the same samples as Repository Insights; unrequested metrics are omitted rather than reported as zero. Combined checks may take several seconds per repository. Historical medians do not guarantee a response.
 
 ## GitHub rate limits
 
@@ -82,9 +111,15 @@ MergeWise queues GitHub REST requests per account. Guests share a queue. When a 
 
 Cached results stay available. If GitHub throttles part of a multi-skill search, the feed keeps available results and displays a countdown. Select **Retry** after the countdown to request the missing results. Cooldowns are held in memory and clear on restart.
 
+## Accessibility and mobile use
+
+MergeWise is usable from narrow mobile widths through desktop sizes in light and dark themes. The header wraps navigation controls on small screens without horizontal scrolling, touch controls have larger targets, long titles and saved-search names wrap safely, and dialogs fit within the viewport with internal scrolling. Dialogs and the mobile filters panel keep their close controls reachable, move focus into the opened surface, return focus when closed and support Escape.
+
+Interactive controls have visible keyboard focus outlines and context-specific accessible names where the visible text would otherwise repeat across cards. Status and error messages are announced through live regions, while loading results, rate-limit countdowns, filter state, navigation state and the theme toggle expose their state to assistive technology. Unsafe issue or error text is rendered as text rather than markup.
+
 ## Tests
 
-Run `npx playwright install chromium --only-shell` then `npm test`. Browser tests start a local server on port 44173 and intercept GitHub-facing data with deterministic fixtures. Verify live OAuth separately with your own app credentials.
+Run `npx playwright install chromium --only-shell` then `npm test`. Browser tests start local servers and intercept GitHub-facing data with deterministic fixtures. Coverage includes saved-search validation, guest persistence across reloads, malformed and older stored data, unavailable storage, unsafe names, full filter restoration and fresh searches, active/modified banners, rename and confirmed delete, guest/account separation, profile-default isolation, offline and expired-session feedback, stale conflicts, 25-search limits, profile preservation through the saved-search API, and two isolated signed-in browser sessions. Accessibility and responsive coverage checks narrow and desktop layouts for overflow, wrapped navigation, touch targets, visible keyboard focus, responsive header order, theme state, mobile filter focus and Escape handling, dialog accessible names, focus placement and return, internal scrolling with reachable close controls, contextual control labels, live rate-limit announcements and safe error recovery. Existing repository-insights and code-highlighting tests remain part of the suite. Verify live OAuth separately with your own app credentials; tests do not require live GitHub access.
 
 ## Discovery star minimum
 
@@ -130,3 +165,15 @@ Quick Wins identifies issues that appear approachable for beginners based on evi
 **Integration:** Quick Wins reuses existing filters (Good first issue, Unassigned only, Low competition), Linked PR and comment-based claim detection, recommendation explanations (when available), and repository insights data. It does not introduce new API calls for the initial view; repository insights are loaded lazily when users open an explanation.
 
 
+
+## Free deployment preparation
+
+The current plan uses **Firebase Spark Hosting + Firestore** and a **Render Free Node backend**, with no Firebase Cloud Functions or Blaze billing. Configuration is prepared locally; nothing is deployed. See [the free hosting guide](docs/FREE-HOSTING.md) for setup, quotas, secrets, the changed production OAuth callback, session behavior and test commands.
+
+Build Hosting with `BACKEND_URL=https://<actual-service>.onrender.com npm run build:hosting`. Use the generated `.firebase-build/firebase.spark.json` configuration only after deployment is approved. `render.yaml` selects free compute and disables automatic redeploys. The production backend hostname, Firestore database region and dedicated service-account credential still require setup. Never publish credentials.
+
+The split-origin flow avoids third-party cookies with a verifier-bound, one-use OAuth handoff and a per-tab session token. GitHub tokens stay in the backend. Firestore keeps shared account data and sessions; Spark does not support paid TTL deletes, so session expiry is enforced in code and a bounded manual cleanup script is provided.
+
+Run `npm test` for existing application/storage coverage. Build the local test frontend with `BACKEND_URL=http://127.0.0.1:44182 node scripts/build-free.mjs --local`, then run `npm run test:split` for two-origin OAuth, CORS and browser synchronization tests. These use fixture GitHub data, not a live account. `npm run test:firestore` requires the real Firestore emulator.
+
+The earlier [Firebase Functions preparation notes](docs/FIREBASE.md) are historical and are not the active free deployment instructions.

@@ -1,0 +1,69 @@
+{
+  "functions": [
+    {
+      "source": ".firebase-build/functions",
+      "codebase": "mergewise",
+      "runtime": "nodejs22",
+      "ignore": [
+        ".git",
+        ".env",
+        ".env.*",
+        "*.sqlite*",
+        "node_modules",
+        "work",
+        "tests.mjs",
+        ".firebase",
+        "firebase-debug.log",
+        "firestore-debug.log",
+        ".secret.local",
+        "storage.test.mjs",
+        "firestore-emulator.test.mjs"
+      ],
+      "predeploy": ["node scripts/build-firebase.mjs"]
+    }
+  ],
+  "hosting": {
+    "public": "public",
+    "ignore": ["firebase.json", "**/.*"],
+    "rewrites": [
+      {
+        "source": "**",
+        "function": {
+          "functionId": "api",
+          "region": "us-central1"
+        }
+      }
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'self'; img-src 'self' https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+          }
+        ]
+      }
+    ]
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "functions": {
+      "port": 5001
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "hosting": {
+      "port": 5500
+    },
+    "singleProjectMode": true
+  }
+}

@@ -1,31 +1,50 @@
-import { externalAcceptance } from "./acceptance.mjs";
+import {
+  firstTeamReplyDuration,
+  firstTeamReviewDuration,
+  median,
+  selectExternalPRs,
+  selectExternalReports,
+  summarizeInsights,
+} from "./insights.mjs";
 import { linkedPRs, validIssue } from "./linked.mjs";
 import { githubClient, RateLimit } from "./github.mjs";
 import { detect, frameworks } from "./detect.mjs";
+import {
+  MAX_SAVED_SEARCHES,
+  findSearchByName,
+  normalizeSavedSearches,
+  validateSearchName,
+  validateSearchSettings,
+} from "./searches.mjs";
 import http from "node:http";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { DatabaseSync } from "node:sqlite";
+import { createStore } from "./storage/index.mjs";
+import { pathToFileURL } from "node:url";
 const {
   GITHUB_CLIENT_ID: id,
   GITHUB_CLIENT_SECRET: secret,
   PORT = 4173,
 } = process.env;
 const origin = process.env.APP_URL || "http://localhost:" + PORT;
-const db = new DatabaseSync(process.env.MERGEWISE_DB || "mergewise.sqlite");
-db.exec(
-  "CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY,data TEXT)",
-);
-function readProfile(id) {
-  return JSON.parse(
-    db.prepare("SELECT data FROM profiles WHERE id=?").get(id)?.data || "null",
-  );
+const backendOrigin = process.env.BACKEND_URL || origin;
+for (const value of [origin, backendOrigin]) {
+  const parsed = new URL(value);
+  if (parsed.origin !== value || !["http:", "https:"].includes(parsed.protocol))
+    throw Error("APP_URL and BACKEND_URL must be origins without paths.");
+  if (process.env.RENDER && parsed.protocol !== "https:")
+    throw Error("Hosted origins must use HTTPS.");
 }
-const sessions = new Map(),
-  cache = new Map();
+const splitHost = backendOrigin !== origin;
+if (process.env.RENDER && ["BACKEND_URL", "APP_URL", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GCLOUD_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS"].some((name) => !process.env[name]))
+  throw Error("Render backend configuration is incomplete.");
+if (process.env.RENDER && process.env.MERGEWISE_STORAGE !== "firestore")
+  throw Error("Render requires Firestore; local disk is ephemeral.");
+const store = await createStore();
+const cache = new Map();
 const key = () => randomBytes(32).toString("hex");
 setInterval(() => {
-  for (const map of [sessions, cache])
+  for (const map of [cache])
     for (const [k, v] of map) if (v.until < Date.now()) map.delete(k);
 }, 60000).unref();
 async function cached(k, ttl, load) {
@@ -209,67 +228,158 @@ async function search(p, s) {
   };
 }
 async function insights(repo, s, selected) {
-  const keys = selected?.split(",");
-  const want = (k) => !keys || keys.includes(k);
+  const requested =
+    typeof selected === "string" && selected.trim()
+      ? new Set(
+          selected
+            .split(",")
+            .map((key) => key.trim())
+            .filter(Boolean),
+        )
+      : null;
+  const want = (key) => !requested || requested.has(key);
   const get = (x) => github("repos/" + repo + "/" + x, s, 1800000);
-  const [issues, prs] = await Promise.all([
-    want("response")
-      ? get("issues?state=closed&sort=updated&per_page=100")
-      : [],
-    want("review") || want("merge")
-      ? get("pulls?state=closed&sort=updated&per_page=50")
-      : [],
+  const attempt = async (promise) => {
+    try {
+      return { value: await promise };
+    } catch (e) {
+      if (e instanceof RateLimit) throw e;
+      return { error: e.message };
+    }
+  };
+  const needIssues = want("response") || want("closure");
+  const needPrs = want("review") || want("merge") || want("external");
+  const wantContext = !requested || requested.has("context");
+  const [issuesResult, prsResult, contextResult] = await Promise.all([
+    needIssues
+      ? attempt(get("issues?state=closed&sort=updated&per_page=100"))
+      : Promise.resolve({ value: null }),
+    needPrs
+      ? attempt(get("pulls?state=closed&sort=updated&per_page=50"))
+      : Promise.resolve({ value: null }),
+    wantContext
+      ? attempt(github("repos/" + repo, s, 1800000))
+      : Promise.resolve({ value: null }),
   ]);
-  const closed = issues.filter((i) => !i.pull_request),
-    merged = prs.filter((i) => i.merged_at);
-  const duration = (a, b) => (Date.parse(b) - Date.parse(a)) / 36e5;
-  const stats = (a) => {
-    a.sort((x, y) => x - y);
-    return {
-      n: a.length,
-      h: a.length
-        ? (a[Math.floor(a.length / 2)] + a[Math.floor((a.length - 1) / 2)]) / 2
+  const issues = needIssues
+    ? Array.isArray(issuesResult.value)
+      ? issuesResult.value
+      : null
+    : [];
+  const prs = needPrs
+    ? Array.isArray(prsResult.value)
+      ? prsResult.value
+      : null
+    : [];
+  const closed = Array.isArray(issues)
+    ? issues.filter((i) => !i.pull_request)
+    : null;
+  let partial = !!(
+    issuesResult.error ||
+    prsResult.error ||
+    contextResult.error
+  );
+  if (needIssues && !Array.isArray(issues)) partial = true;
+  if (needPrs && !Array.isArray(prs)) partial = true;
+  const reports =
+    closed && want("response") ? selectExternalReports(closed, 5) : [];
+  const sample =
+    Array.isArray(prs) && want("review") ? selectExternalPRs(prs, 5) : [];
+  const fetchItem = async (path) => {
+    try {
+      return await get(path);
+    } catch (e) {
+      if (e instanceof RateLimit) throw e;
+      partial = true;
+      return null;
+    }
+  };
+  const replyDurations = await Promise.all(
+    (closed && want("response") ? reports : []).map(async (issue) => {
+      if (!(issue.comments > 0)) return null;
+      const comments = await fetchItem(
+        "issues/" + issue.number + "/comments?per_page=100",
+      );
+      return Array.isArray(comments)
+        ? firstTeamReplyDuration(issue, comments)
+        : null;
+    }),
+  );
+  const reviewDurations = await Promise.all(
+    (Array.isArray(prs) && want("review") ? sample : []).map(async (pr) => {
+      const reviews = await fetchItem(
+        "pulls/" + pr.number + "/reviews?per_page=100",
+      );
+      return Array.isArray(reviews)
+        ? firstTeamReviewDuration(pr, reviews)
+        : null;
+    }),
+  );
+  const meta =
+    contextResult.value && typeof contextResult.value === "object"
+      ? contextResult.value
+      : null;
+  const activity = [];
+  for (const item of [...(issues ?? []), ...(prs ?? [])]) {
+    const time = Date.parse(
+      item?.updated_at ?? item?.closed_at ?? item?.merged_at ?? "",
+    );
+    if (Number.isFinite(time)) activity.push(time);
+  }
+  for (const value of [meta?.pushed_at, meta?.updated_at]) {
+    const time = Date.parse(value);
+    if (Number.isFinite(time)) activity.push(time);
+  }
+  const recentActivity = activity.length
+    ? new Date(Math.max(...activity)).toISOString()
+    : null;
+  const context = wantContext
+    ? {
+        stars: Number.isFinite(meta?.stargazers_count)
+          ? meta.stargazers_count
+          : null,
+        language:
+          typeof meta?.language === "string" && meta.language
+            ? meta.language
+            : null,
+        openIssues: Number.isFinite(meta?.open_issues_count)
+          ? meta.open_issues_count
+          : null,
+        pushedAt: Number.isFinite(Date.parse(meta?.pushed_at))
+          ? meta.pushed_at
+          : null,
+        recentActivity,
+      }
+    : null;
+  const summary = summarizeInsights({
+    closedIssues: needIssues ? closed : null,
+    closedPrs: needPrs ? prs : null,
+    replyDurations:
+      needIssues && closed
+        ? replyDurations.filter((value) => value !== null)
         : null,
-    };
-  };
-  const team = (c) =>
-    ["MEMBER", "OWNER", "COLLABORATOR"].includes(c.author_association) &&
-    c.user?.type === "User";
-  const sample = prs
-    .filter((p) => !team(p) && p.user?.type === "User")
-    .slice(0, 5);
-  const reports = closed
-    .filter((i) => !team(i) && i.user?.type === "User")
-    .slice(0, 5);
-  const responses = await Promise.all(
-    reports.map(async (i) => {
-      if (!i.comments) return null;
-      const comments = await get(
-        "issues/" + i.number + "/comments?per_page=100",
-      );
-      const first = comments.find((c) => team(c) && c.user.id !== i.user.id);
-      return first ? duration(i.created_at, first.created_at) : null;
-    }),
-  );
-  const first = await Promise.all(
-    (want("review") ? sample : []).map(async (p) => {
-      const reviews = await get("pulls/" + p.number + "/reviews?per_page=100");
-      const r = reviews.find(
-        (c) => team(c) && c.user.id !== p.user.id && c.submitted_at,
-      );
-      return r ? duration(p.created_at, r.submitted_at) : null;
-    }),
-  );
-  return {
-    response: stats(responses.filter((x) => x !== null)),
-    reports: reports.length,
-    closure: stats(closed.map((i) => duration(i.created_at, i.closed_at))),
-    merge: stats(merged.map((i) => duration(i.created_at, i.merged_at))),
-    review: stats(first.filter((x) => x !== null)),
-    sample: sample.length,
-    total: prs.length,
-    external: externalAcceptance(prs),
-  };
+    reviewDurations:
+      needPrs && Array.isArray(prs)
+        ? reviewDurations.filter((value) => value !== null)
+        : null,
+    reports: needIssues && closed ? reports.length : null,
+    sample: needPrs && Array.isArray(prs) ? sample.length : null,
+    context,
+    partial,
+  });
+  if (requested) {
+    for (const metric of [
+      "response",
+      "reports",
+      "closure",
+      "review",
+      "merge",
+      "external",
+      "sample",
+    ])
+      if (!requested.has(metric)) summary[metric] = null;
+  }
+  return summary;
 }
 const files = {
   "/": ["public/index.html", "text/html"],
@@ -284,137 +394,254 @@ const files = {
     "text/javascript",
   ],
   "/explanations.mjs": ["explanations.mjs", "text/javascript"],
+  "/searches.mjs": ["searches.mjs", "text/javascript"],
+  "/config.js": ["public/config.js", "text/javascript"],
+  "/network.mjs": ["public/network.mjs", "text/javascript"],
+  "/highlight.js": ["public/highlight.js", "text/javascript"],
 };
 
-http
-  .createServer(async (req, res) => {
-    const url = new URL(req.url, origin),
-      path = url.pathname,
-      p = url.searchParams;
-    const send = (x) => {
-      res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify(x));
-    };
-    const redirect = (x) => {
-      res.writeHead(302, { location: x });
-      res.end();
-    };
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader(
-      "Content-Security-Policy",
-      "default-src 'self'; img-src 'self' https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
-    );
-    try {
-      if (Object.hasOwn(files, path)) {
-        const [file, mime] = files[path];
-        res.setHeader("Content-Type", mime + "; charset=utf-8");
-        return res.end(await readFile(file));
+export async function handler(req, res) {
+  if (req.rawBody && !req.__mergewiseBody) {
+    const { Readable } = await import("node:stream");
+    const body = Readable.from([req.rawBody]);
+    req[Symbol.asyncIterator] = body[Symbol.asyncIterator].bind(body);
+    req.setEncoding = body.setEncoding.bind(body);
+    req.__mergewiseBody = true;
+  }
+  const url = new URL(req.url, origin),
+    path = url.pathname,
+    p = url.searchParams;
+  const send = (x) => {
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify(x));
+  };
+  const redirect = (x) => {
+    res.writeHead(302, { location: splitHost && x.startsWith("/") ? origin + x : x });
+    res.end();
+  };
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; img-src 'self' https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+  );
+  if (splitHost && req.headers.origin) {
+    res.setHeader("Vary", "Origin");
+    if (req.headers.origin !== origin) {
+      res.statusCode = 403;
+      return send({ error: "Origin not allowed" });
+    }
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    if (req.method === "OPTIONS") {
+      const headers = (req.headers["access-control-request-headers"] || "")
+        .toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
+      if (!["GET", "POST"].includes(req.headers["access-control-request-method"]) ||
+          headers.some((x) => !["authorization", "content-type"].includes(x))) {
+        res.statusCode = 403;
+        return send({ error: "Preflight not allowed" });
       }
-      const sid = req.headers.cookie?.match(/(?:^|; )mw=([a-f0-9]+)/)?.[1];
-      const s = sessions.get(sid) || {};
-      function session(obj) {
-        sessions.delete(sid);
-        const k = key();
-        sessions.set(k, { ...obj, until: Date.now() + 86400000 });
-        res.setHeader(
-          "Set-Cookie",
-          "mw=" +
-            k +
-            "; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400" +
-            (origin.startsWith("https:") ? "; Secure" : ""),
-        );
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST");
+      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      res.statusCode = 204;
+      return res.end();
+    }
+  }
+  try {
+    if (path === "/health") return send({ ok: true });
+    if (Object.hasOwn(files, path)) {
+      const [file, mime] = files[path];
+      res.setHeader("Content-Type", mime + "; charset=utf-8");
+      return res.end(await readFile(file));
+    }
+    const bearer = req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+    const sid = bearer || req.headers.cookie?.match(
+      /(?:^|; )__session=([a-f0-9]{64})(?:;|$)/,
+    )?.[1];
+    const storedSession = await store.getSession(sid);
+    const s = storedSession?.kind === "handoff" ? {} : storedSession || {};
+    async function session(obj) {
+      const k = key();
+      await store.replaceSession(sid, k, {
+        ...obj,
+        until: Date.now() + 86400000,
+      });
+      res.setHeader(
+        "Set-Cookie",
+        "__session=" +
+          k +
+          "; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400" +
+          (backendOrigin.startsWith("https:") ? "; Secure" : ""),
+      );
+    }
+    if (path === "/login" && id && secret) {
+      const challenge = p.get("challenge");
+      if (splitHost && !/^[a-f0-9]{64}$/.test(challenge || "")) {
+        res.statusCode = 400;
+        return send({ error: "Start sign-in from the MergeWise frontend." });
       }
-      if (path === "/login" && id && secret) {
-        const state = key();
-        session({ state });
-        return redirect(
-          "https://github.com/login/oauth/authorize?" +
-            new URLSearchParams({
-              client_id: id,
-              state,
-              redirect_uri: origin + "/callback",
-            }),
-        );
-      }
-      if (path === "/callback") {
-        if (!s.state || s.state !== p.get("state") || !p.get("code"))
-          return redirect("/?failed");
-        delete s.state;
-        const { access_token: token } = await (
-          await fetch("https://github.com/login/oauth/access_token", {
-            method: "POST",
-            headers: { Accept: "application/json" },
-            body: new URLSearchParams({
-              client_id: id,
-              client_secret: secret,
-              code: p.get("code"),
-              redirect_uri: origin + "/callback",
-            }),
-          })
-        ).json();
-        if (!token) return redirect("/?failed");
-        const { login, id: uid } = await github("user", {
-          token,
-          user: { id: key() },
+      const state = key();
+      await session({ state, ...(splitHost ? { challenge } : {}) });
+      return redirect(
+        "https://github.com/login/oauth/authorize?" +
+          new URLSearchParams({
+            client_id: id,
+            state,
+            redirect_uri: backendOrigin + "/callback",
+          }),
+      );
+    }
+    if (path === "/callback") {
+      if (!s.state || s.state !== p.get("state") || !p.get("code"))
+        return redirect("/?failed");
+      if (!(await store.consumeState(sid, s.state)))
+        return redirect("/?failed");
+      const { access_token: token } = await (
+        await fetch("https://github.com/login/oauth/access_token", {
+          method: "POST",
+          headers: { Accept: "application/json" },
+          body: new URLSearchParams({
+            client_id: id,
+            client_secret: secret,
+            code: p.get("code"),
+            redirect_uri: backendOrigin + "/callback",
+          }),
+        })
+      ).json();
+      if (!token) return redirect("/?failed");
+      const { login, id: uid } = await github("user", {
+        token,
+        user: { id: key() },
+      });
+      if (splitHost) {
+        const handoff = key();
+        await store.replaceSession(undefined, handoff, {
+          kind: "handoff", state: handoff, challenge: s.challenge,
+          token, user: { login, id: uid }, until: Date.now() + 60000,
         });
-        session({ token, user: { login, id: uid } });
-        return redirect("/");
+        return redirect("/#auth=" + handoff);
       }
-      if (req.method === "POST") {
-        if (req.headers.origin !== origin)
-          throw Error("Open " + origin + " to save changes.");
-        if (path === "/logout") {
-          sessions.delete(sid);
-          return send({});
+      await session({ token, user: { login, id: uid } });
+      return redirect("/");
+    }
+    if (req.method === "POST") {
+      if (req.headers.origin !== origin)
+        throw Object.assign(Error("Open " + origin + " to save changes."), { localStatus: 403 });
+      if (path === "/session" && splitHost) {
+        let body = "";
+        for await (const chunk of req) {
+          body += chunk;
+          if (body.length > 1024) {
+            res.statusCode = 413;
+            return send({ error: "Request too large" });
+          }
         }
-        if (path === "/linked") {
-          if (!s.user) {
-            res.statusCode = 401;
-            return send({ error: "Sign in to check pull requests." });
+        let payload;
+        try { payload = JSON.parse(body); } catch {
+          res.statusCode = 400;
+          return send({ error: "Invalid sign-in request" });
+        }
+        const { code, verifier } = payload || {};
+        const { createHash } = await import("node:crypto");
+        const handoff = typeof code === "string" && /^[a-f0-9]{64}$/.test(code) && await store.getSession(code);
+        if (handoff?.kind !== "handoff" || !handoff.challenge || typeof verifier !== "string" || !/^[a-f0-9]{64}$/.test(verifier) ||
+            createHash("sha256").update(verifier).digest("hex") !== handoff.challenge ||
+            !(await store.consumeState(code, code))) {
+          res.statusCode = 401;
+          return send({ error: "Sign-in expired. Please try again." });
+        }
+        const token = key();
+        await store.replaceSession(undefined, token, {
+          token: handoff.token, user: handoff.user, until: Date.now() + 86400000,
+        });
+        return send({ token });
+      }
+      if (path === "/logout") {
+        await store.deleteSession(sid);
+        return send({});
+      }
+      if (path === "/linked") {
+        if (!s.user) {
+          res.statusCode = 401;
+          return send({ error: "Sign in to check pull requests." });
+        }
+        let body = "";
+        for await (const chunk of req) {
+          body += chunk;
+          if (body.length > 12000) {
+            res.statusCode = 413;
+            return send({ error: "Too many issues." });
           }
-          let body = "";
-          for await (const chunk of req) {
-            body += chunk;
-            if (body.length > 12000) {
-              res.statusCode = 413;
-              return send({ error: "Too many issues." });
-            }
-          }
-          const refs = JSON.parse(body);
-          if (
-            !Array.isArray(refs) ||
-            !refs.length ||
-            refs.length > 40 ||
-            !refs.every(validIssue)
-          ) {
-            res.statusCode = 400;
-            return send({ error: "Invalid issue references." });
-          }
-          return send(
-            await cached(s.user.id + "/linked/" + refs.join(","), 120000, () =>
-              linkedPRs(refs, (query) =>
-                requestGitHub("graphql", s, undefined, query),
-              ),
+        }
+        const refs = JSON.parse(body);
+        if (
+          !Array.isArray(refs) ||
+          !refs.length ||
+          refs.length > 40 ||
+          !refs.every(validIssue)
+        ) {
+          res.statusCode = 400;
+          return send({ error: "Invalid issue references." });
+        }
+        return send(
+          await cached(s.user.id + "/linked/" + refs.join(","), 120000, () =>
+            linkedPRs(refs, (query) =>
+              requestGitHub("graphql", s, undefined, query),
             ),
-          );
+          ),
+        );
+      }
+      if (path === "/profile") {
+        const fail = (status, error, code) => {
+          throw Object.assign(Error(error), { localStatus: status, code });
+        };
+        if (!s.user) return fail(401, "Sign in again to sync.", "signed-out");
+        let data = "";
+        req.setEncoding("utf8");
+        for await (const c of req) {
+          data += c;
+          if (data.length > 2000000) return fail(413, "Profile too large");
         }
-        if (path === "/profile") {
-          const fail = (status, error) => {
-            res.statusCode = status;
-            send({ error });
+        let change;
+        try {
+          change = JSON.parse(data);
+        } catch {
+          return fail(400, "Invalid JSON body.");
+        }
+        if (!change || typeof change !== "object" || Array.isArray(change))
+          return fail(400, "Invalid profile update.");
+        if (change.account !== s.user.id)
+          return fail(409, "Account changed. Reload MergeWise.");
+        const result = await store.updateProfile(s.user.id, (profile) => {
+          if (!Array.isArray(profile.tech)) profile.tech = [];
+          if (!Array.isArray(profile.saved)) profile.saved = [];
+          const prepareSearches = () => {
+            const normalized = normalizeSavedSearches(profile.searches);
+            profile.searches = normalized.searches.map(
+              ({ id, name, settings, createdAt, updatedAt }) => ({
+                id,
+                name,
+                settings,
+                createdAt,
+                updatedAt,
+              }),
+            );
+            profile.searchesRevision =
+              Number.isInteger(profile.searchesRevision) &&
+              profile.searchesRevision >= 0
+                ? profile.searchesRevision
+                : 0;
           };
-          if (!s.user) return fail(401, "Sign in again to sync.");
-          let data = "";
-          req.setEncoding("utf8");
-          for await (const c of req) {
-            data += c;
-            if (data.length > 2000000) return fail(413, "Profile too large");
-          }
-          const change = JSON.parse(data);
-          if (change.account !== s.user.id)
-            return fail(409, "Account changed. Reload MergeWise.");
-          // No awaits between reading and updating the latest SQLite record.
-          const profile = readProfile(s.user.id) || { tech: [], saved: [] };
+          const staleSearches = () =>
+            fail(
+              409,
+              "Saved searches changed in another session. Refresh and try again.",
+              "stale-searches",
+            );
+          const duplicateName = () =>
+            fail(
+              409,
+              "A saved search with this name already exists.",
+              "duplicate-search-name",
+            );
           if (change.action === "bookmark") {
             const { url, issue } = change;
             if (typeof url !== "string" || (issue && issue.url !== url))
@@ -440,111 +667,228 @@ http
             }
             profile.tech = change.tech;
             profile.prefs = change.prefs;
+          } else if (
+            change.action === "search-create" ||
+            change.action === "search-rename" ||
+            change.action === "search-delete"
+          ) {
+            prepareSearches();
+            if (change.revision !== profile.searchesRevision)
+              return staleSearches();
+            if (change.action === "search-create") {
+              const name = validateSearchName(change.name);
+              if (!name.ok) return fail(400, name.error, "invalid-search-name");
+              const settings = validateSearchSettings(change.settings);
+              if (!settings.ok)
+                return fail(400, settings.error, "invalid-search-settings");
+              if (findSearchByName(profile.searches, name.name))
+                return duplicateName();
+              if (profile.searches.length >= MAX_SAVED_SEARCHES)
+                return fail(
+                  400,
+                  `You can save up to ${MAX_SAVED_SEARCHES} searches. Delete one before saving another.`,
+                  "search-limit",
+                );
+              const now = new Date().toISOString();
+              profile.searches.unshift({
+                id: key().slice(0, 16),
+                name: name.name,
+                settings: settings.settings,
+                createdAt: now,
+                updatedAt: now,
+              });
+              profile.searchesRevision++;
+            } else {
+              if (
+                typeof change.id !== "string" ||
+                !/^[A-Za-z0-9_-]{1,64}$/.test(change.id)
+              )
+                return fail(400, "Invalid saved search.", "invalid-search-id");
+              const index = profile.searches.findIndex(
+                (item) => item.id === change.id,
+              );
+              if (index < 0)
+                return fail(
+                  409,
+                  "That saved search no longer exists. Refresh and try again.",
+                  "stale-searches",
+                );
+              if (change.action === "search-rename") {
+                const name = validateSearchName(change.name);
+                if (!name.ok)
+                  return fail(400, name.error, "invalid-search-name");
+                if (findSearchByName(profile.searches, name.name, change.id))
+                  return duplicateName();
+                profile.searches[index] = {
+                  ...profile.searches[index],
+                  name: name.name,
+                  updatedAt: new Date().toISOString(),
+                };
+              } else {
+                profile.searches.splice(index, 1);
+              }
+              profile.searchesRevision++;
+            }
           } else return fail(400, "Reload MergeWise to update your profile.");
           const result = JSON.stringify(profile);
           if (result.length > 2000000) return fail(413, "Profile too large");
-          db.prepare("INSERT OR REPLACE INTO profiles VALUES (?,?)").run(
-            s.user.id,
-            result,
-          );
-          return send(
-            change.action === "search" ? {} : { saved: profile.saved },
-          );
-        }
-      }
-      if (path === "/me")
-        return send({
-          enabled: !!(id && secret),
-          user: s.user,
-          profile: s.user ? readProfile(s.user.id) : null,
+
+          if (change.action.startsWith("search-"))
+            return {
+              searches: profile.searches,
+              searchesRevision: profile.searchesRevision,
+              saved: profile.saved,
+            };
+          return change.action === "search" ? {} : { saved: profile.saved };
         });
-      if (path === "/issue") {
-        const body = await req.text();
-        const data = JSON.parse(body);
-        const ref = data.ref;
-        const s = sessions.get(req.headers.cookie?.match(/(?:^|; )mw=([a-f0-9]+)/)?.[1]) || {};
-        try {
-          // Parse issue reference: org/repo#number
-          const [owner, name, number] = ref.split(/[\/#]/);
-          if (!owner || !name || !number) return send({ error: "Invalid issue reference" });
-
-          // Get issue data from search results
-          const issueData = await github(`search/issues?q=repo:${owner}/${name}+is:issue+is:open+number:${number}`, s, 90000);
-          if (!issueData?.items?.length) return send({ error: "Issue not found" });
-          const i = issueData.items[0];
-
-          // Build issue data structure
-          const issue = {
-            repo: i.repository_url.split("/").slice(-2).join("/"),
-            number: i.number,
-            title: i.title,
-            body: i.body || "",
-            labels: i.labels.map((l) => l.name),
-            comments: i.comments,
-            date: i.created_at,
-            assigned: i.assignees.length,
-            url: i.html_url,
-          };
-
-          // Get linked PRs and claims
-          const linked = await linkedPRs([ref], async (query) => {
-            return github(`graphql`, s, 30000)(query);
-          });
-
-          const claims = linked.length > 0 ? linked[0]?.claims : [];
-
-          // Get repository insights (lazy load)
-          const repo = `${owner}/${name}`;
-          const insights = await insights(repo, s);
-
-          return send({
-            success: true,
-            issue,
-            linkedPrs: linked.length > 0 ? linked[0] : null,
-            claims,
-            insights,
-          });
-        } catch (e) {
-          console.error("Issue handler error:", e);
-          send({ error: "Failed to fetch issue data" });
-        }
-        return;
+        return send(result);
       }
-      if (path === "/detect" && s.user) {
-        const stack = await cached(s.user.id + "/detect", 1800000, async () => {
-          const repos = await github(
-            "users/" + s.user.login + "/repos?sort=pushed&per_page=100",
-            s,
-          );
-          const signal = AbortSignal.timeout(10000);
-          return detect(repos, (path) => requestGitHub(path, s, signal));
-        });
-        return send(stack);
-      }
-      if (path === "/search") return send(await search(p, s));
-      if (
-        path === "/insights" &&
-        /^[\w-]+\/[\w.-]+$/.test(p.get("repo")) &&
-        !p.get("repo").includes("..")
-      )
-        return send(await insights(p.get("repo"), s, p.get("metrics")));
-      res.statusCode = 404;
-      send({ error: "Not found" });
-    } catch (e) {
-      if (path === "/callback")
-        return redirect(
-          e instanceof RateLimit ? "/?loginRetry=" + e.until : "/?failed",
-        );
-      if (e instanceof RateLimit) {
-        res.statusCode = 429;
-        res.setHeader(
-          "Retry-After",
-          Math.max(1, Math.ceil((e.until - Date.now()) / 1000)),
-        );
-        return send({ error: e.message, retryAt: e.until });
-      }
-      res.statusCode = 502;
-      send({ error: e.message });
     }
-  })
-  .listen(PORT, "127.0.0.1", () => console.log(origin));
+    if (path === "/me")
+      return send({
+        enabled: !!(id && secret),
+        user: s.user,
+        profile: s.user ? await store.readProfile(s.user.id) : null,
+      });
+    if (path === "/issue") {
+      if (req.method !== "POST") {
+        res.statusCode = 405;
+        res.setHeader("Allow", "POST");
+        return send({ error: "Method not allowed." });
+      }
+      let body = "";
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 4096) {
+          res.statusCode = 413;
+          return send({ error: "Request too large." });
+        }
+      }
+      let data;
+      try {
+        data = JSON.parse(body);
+      } catch {
+        res.statusCode = 400;
+        return send({ error: "Invalid JSON body." });
+      }
+      const ref = data?.ref;
+      if (!validIssue(ref) || ref.includes("..")) {
+        res.statusCode = 400;
+        return send({ error: "Invalid issue reference." });
+      }
+      const [owner, name, number] = ref.split(/[\/#]/);
+      const repo = owner + "/" + name;
+      const notFound = () => {
+        res.statusCode = 404;
+        return send({ error: "Issue not found." });
+      };
+      let raw;
+      try {
+        raw = await github(
+          "repos/" + owner + "/" + name + "/issues/" + Number(number),
+          s,
+          300000,
+        );
+      } catch (e) {
+        if (e instanceof RateLimit || e.status) {
+          if (e.status === 404 || e.status === 410) return notFound();
+          throw e;
+        }
+        // Fall back to the search API only if the REST request failed
+        // without an HTTP response (for example a transient network error).
+        const query = new URLSearchParams({
+          q: "repo:" + repo + " is:issue is:open number:" + Number(number),
+          per_page: "5",
+        });
+        const result = await github("search/issues?" + query, s, 90000);
+        raw = Array.isArray(result?.items)
+          ? result.items.find(
+              (item) =>
+                item.number === Number(number) &&
+                item.repository_url?.endsWith("/" + repo),
+            )
+          : null;
+      }
+      if (!raw || raw.pull_request || !Number.isInteger(raw.number))
+        return notFound();
+      const issueData = {
+        repo,
+        number: raw.number,
+        title: raw.title,
+        body: (raw.body || "").slice(0, 6000),
+        labels: Array.isArray(raw.labels)
+          ? raw.labels
+              .map((label) => (typeof label === "string" ? label : label?.name))
+              .filter(Boolean)
+          : [],
+        comments: Number.isFinite(raw.comments) ? raw.comments : 0,
+        date: raw.created_at,
+        assigned: Array.isArray(raw.assignees) ? raw.assignees.length : 0,
+        url: raw.html_url,
+        state: raw.state,
+      };
+      const [linked, repoInsights] = await Promise.all([
+        cached((s.user?.id || 0) + "/issue-linked/" + ref, 120000, () =>
+          linkedPRs([ref], (query) =>
+            requestGitHub("graphql", s, undefined, query),
+          ),
+        ).catch((e) => {
+          if (e instanceof RateLimit) throw e;
+          return null;
+        }),
+        insights(repo, s),
+      ]);
+      const link = Array.isArray(linked) ? (linked[0] ?? null) : null;
+      return send({
+        success: true,
+        issue: issueData,
+        linkedPrs: link,
+        claims: link?.claims ?? null,
+        insights: repoInsights,
+      });
+    }
+    if (path === "/detect" && s.user) {
+      const stack = await cached(s.user.id + "/detect", 1800000, async () => {
+        const repos = await github(
+          "users/" + s.user.login + "/repos?sort=pushed&per_page=100",
+          s,
+        );
+        const signal = AbortSignal.timeout(10000);
+        return detect(repos, (path) => requestGitHub(path, s, signal));
+      });
+      return send(stack);
+    }
+    if (path === "/search") return send(await search(p, s));
+    if (
+      path === "/insights" &&
+      /^[\w-]+\/[\w.-]+$/.test(p.get("repo")) &&
+      !p.get("repo").includes("..")
+    )
+      return send(await insights(p.get("repo"), s, p.get("metrics")));
+    res.statusCode = 404;
+    send({ error: "Not found" });
+  } catch (e) {
+    if (path === "/callback")
+      return redirect(
+        e instanceof RateLimit ? "/?loginRetry=" + e.until : "/?failed",
+      );
+    if (e instanceof RateLimit) {
+      res.statusCode = 429;
+      res.setHeader(
+        "Retry-After",
+        Math.max(1, Math.ceil((e.until - Date.now()) / 1000)),
+      );
+      return send({ error: e.message, retryAt: e.until });
+    }
+    res.statusCode = e.localStatus || 502;
+    send({ error: e.message, ...(e.code ? { code: e.code } : {}) });
+  }
+}
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  http
+    .createServer(handler)
+    .listen(PORT, process.env.HOST || "127.0.0.1", () => console.log(origin));
+}
