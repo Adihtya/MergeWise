@@ -177,3 +177,21 @@ The split-origin flow avoids third-party cookies with a verifier-bound, one-use 
 Run `npm test` for existing application/storage coverage. Build the local test frontend with `BACKEND_URL=http://127.0.0.1:44182 node scripts/build-free.mjs --local`, then run `npm run test:split` for two-origin OAuth, CORS and browser synchronization tests. These use fixture GitHub data, not a live account. `npm run test:firestore` requires the real Firestore emulator.
 
 The earlier [Firebase Functions preparation notes](docs/FIREBASE.md) are historical and are not the active free deployment instructions.
+
+## SWOC
+
+The SWOC navbar tab follows Quick Wins and includes 194 repositories from the official [SWoC Season 7 project list](https://www.swoc.in/projects), recorded in `data/swoc.json` with its source, season and snapshot date. Browse the directory or select a repository for paginated latest open issues. This program-specific list is not subject to Discover's 1,000-star threshold. Requests search one allowlisted repository at a time and reuse GitHub caching and rate-limit handling.
+
+“Unassigned · no comments” is an observable filter, not a guarantee that work is untouched. Signed-in users can choose Low competition to additionally check linked PRs and recent claim signals using the existing availability checks. Unknown signals remain excluded. SWOC controls do not change Discover preferences or developer profile defaults. Existing issue details, bookmarks and repository insights are reused.
+
+Run `npm run update:swoc` deliberately to refresh from the official site's embedded project data; it does not execute website JavaScript and preserves the snapshot on malformed or empty responses. The list is a dated snapshot rather than an automatically verified live participation guarantee. `swoc.test.mjs` covers repository validation, pagination, guest restrictions and mobile/desktop navigation with fixture GitHub data.
+
+SWOC now opens a combined issue feed immediately, without a repository picker. It loads bounded batches of official repository searches as you paginate and sorts the loaded issues newest first, reusing the normal cards, bookmarks, details and insights. This avoids querying all 194 repositories on every click. The newest ordering applies to loaded results; additional project batches arrive through Load more.
+
+SWOC shares Discover’s technology chips, custom technologies, keyword search, issue type, age, Good first issue, Unassigned, Low competition, maintainer response/review/merge limits and sorting. Its temporary filter state is separate from Discover’s filters and does not save developer profile defaults. Technology choices are combined as OR searches while every query retains the official repository allowlist. Frameworks match issue text and languages match GitHub repository language, just as in Discover. Maintainer and competition checks are applied to loaded issue candidates; missing signals do not imply availability.
+
+## Loading performance
+
+The first SWOC page uses two repository/technology query batches with ten issues each (up to 20 cards), instead of four batches with twenty issues each. Load more continues across the full official list. Quick technology/filter changes are debounced for 180 ms; newer searches abort superseded browser fetches, and the SWOC backend stops issuing subsequent batches when the response connection has closed. Avatar images are lazy-loaded, syntax highlighting is imported only when needed, and initial issue loading no longer waits for first-account technology detection.
+
+`npm run build:icons` regenerates the committed, license-preserving Lucide subset from UI icon names. The generated bundle is about 13 KB instead of the original 531 KB all-icon bundle; production Hosting and the local server use that same file. Hosting builds also preconnect to the backend origin. Render Free idle cold starts and GitHub rate limits still apply; no keep-alive pings or paid services are provisioned.

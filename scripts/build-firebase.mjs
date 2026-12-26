@@ -9,6 +9,8 @@ import {
 import { resolve } from "node:path";
 const target = resolve(".firebase-build/functions");
 await mkdir(target, { recursive: true });
+await mkdir(target + "/data", {recursive:true});
+await copyFile("data/swoc.json", target + "/data/swoc.json");
 const modules = [
   "server.mjs",
   "firebase-entry.mjs",

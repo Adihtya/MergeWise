@@ -27,7 +27,7 @@ for (const file of [
 for (const file of ["explanations.mjs", "searches.mjs"])
   await copyFile(file, output + "/" + file);
 await copyFile(
-  "node_modules/lucide/dist/umd/lucide.min.js",
+  "public/icons.js",
   output + "/icons.js",
 );
 await copyFile(
@@ -38,6 +38,9 @@ await writeFile(
   output + "/config.js",
   `export const backendOrigin = ${JSON.stringify(backend)};\n`,
 );
+const { readFile: readAsset } = await import("node:fs/promises");
+const html = await readAsset(output + "/index.html", "utf8");
+await writeFile(output + "/index.html", html.replace("<head>", '<head>\n<link rel="preconnect" href="' + backend + '" crossorigin>'));
 // No backend source, credentials, or database enters Hosting.
 console.log("Prepared Firebase Spark Hosting assets for separate backend.");
 const { readFile } = await import("node:fs/promises");

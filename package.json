@@ -3,12 +3,14 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "test": "node --test tests.mjs storage.test.mjs",
+    "test": "node --test tests.mjs storage.test.mjs swoc.test.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
     "test:firestore": "node --test firestore-emulator.test.mjs",
     "build:hosting": "node scripts/build-free.mjs",
-    "test:split": "node --test split-host.test.mjs",
-    "test:deployment": "node --test free-config.test.mjs"
+    "test:split": "BACKEND_URL=http://127.0.0.1:44182 node scripts/build-free.mjs --local && node --test split-host.test.mjs",
+    "test:deployment": "node --test free-config.test.mjs",
+    "update:swoc": "node scripts/update-swoc.mjs",
+    "build:icons": "node scripts/build-icons.mjs"
   },
   "keywords": [],
   "author": "",
@@ -22,6 +24,7 @@
     "markdown-it": "^15.2.1"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "playwright": "^1.66.1",
     "prettier": "^3.10.3"
   },

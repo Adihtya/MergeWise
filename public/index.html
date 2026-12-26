@@ -36,6 +36,7 @@
             <small id="searchCount">0</small>
           </button>
           <button id="quickWins"><i data-lucide="zap"></i>Quick Wins</button>
+          <button id="swoc"><i data-lucide="snowflake"></i>SWOC</button>
         </nav>
         <div class="header-actions row right">
           <button id="theme" aria-label="Dark theme" aria-pressed="false">
@@ -46,6 +47,12 @@
       </div>
     </header>
     <main class="wrap">
+      <section id="swocPanel" hidden aria-label="SWoC projects">
+        <h1>SWoC issue feed</h1>
+        <p id="swocSource">Loading the official project list…</p>
+        <p class="hint">Use the technology and issue filters to find SWoC contributions matching your skills.</p>
+        <p class="hint">Issues from the official SWoC repositories load together. Load more to explore additional projects.</p>
+      </section>
       <section id="hero">
         <svg
           id="scene"

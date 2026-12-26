@@ -42,6 +42,8 @@ if (process.env.RENDER && !process.env.GOOGLE_APPLICATION_CREDENTIALS && !proces
   throw Error("Render requires a backend Firestore credential.");
 if (process.env.RENDER && process.env.MERGEWISE_STORAGE !== "firestore")
   throw Error("Render requires Firestore; local disk is ephemeral.");
+const swoc = JSON.parse(await readFile(new URL("./data/swoc.json", import.meta.url), "utf8"));
+const swocRepos = new Set(swoc.projects.map(p => p.repo));
 const store = await createStore();
 const cache = new Map();
 const key = () => randomBytes(32).toString("hex");
@@ -392,7 +394,7 @@ const files = {
     "text/javascript",
   ],
   "/icons.js": [
-    "node_modules/lucide/dist/umd/lucide.min.js",
+    "public/icons.js",
     "text/javascript",
   ],
   "/explanations.mjs": ["explanations.mjs", "text/javascript"],
@@ -859,6 +861,65 @@ export async function handler(req, res) {
         return detect(repos, (path) => requestGitHub(path, s, signal));
       });
       return send(stack);
+    }
+    if (path === "/swoc") return send(swoc);
+    if (path === "/swoc/issues") {
+      const repo = p.get("repo");
+      if (repo && !swocRepos.has(repo)) {
+        res.statusCode = 400;
+        return send({error: "Choose a repository from the official SWoC list."});
+      }
+      const page = Math.min(5000, Math.max(1, Number.parseInt(p.get("page"), 10) || 1));
+      const mode = p.get("mode") || "latest";
+      if (!["latest", "uncommented", "low"].includes(mode)) {
+        res.statusCode = 400;
+        return send({error:"Invalid SWoC issue filter."});
+      }
+      if (mode === "low" && !s.user) {
+        res.statusCode = 401;
+        return send({error:"Sign in to check competition signals."});
+      }
+      const tech = p.getAll("tech").map(clean).filter(Boolean).slice(0,5);
+      const type = {Bug:"bug",Feature:"enhancement",Documentation:"documentation"}[p.get("type")];
+      const age = Number(p.get("age"));
+      const base = ["is:public is:issue is:open archived:false", clean(p.get("q")).slice(0,160),
+        p.has("free") || mode !== "latest" ? "no:assignee" : "",
+        p.has("first") ? 'label:"good first issue"' : "",
+        type ? "label:"+type : "",
+        age > 0 && age <= 365 ? "created:>="+new Date(Date.now()-age*86400000).toISOString() : "",
+        mode === "uncommented" ? "comments:0" : ""].filter(Boolean).join(" ");
+      const sort = {Updated:"updated",Discussion:"comments"}[p.get("sort")] || "created";
+      const matchTech = t => !t ? "" : languages.includes(t) ? 'language:"'+t+'"' : '"'+t+'" in:title,body';
+      const groups = [];
+      for (const ref of (repo ? [repo] : [...swocRepos])) {
+        if (!groups.length || (base + " " + groups.at(-1).concat("repo:"+ref).join(" ")).length > 240) groups.push([]);
+        groups.at(-1).push("repo:"+ref);
+      }
+      const batchSize = 2, perPage = 10;
+      const tasks = groups.flatMap(group => (tech.length ? tech : [""]).map(t=>({group,t})));
+      const windows = Math.ceil(tasks.length / batchSize);
+      const offset = ((page - 1) % windows) * batchSize;
+      const githubPage = Math.floor((page - 1) / windows) + 1;
+      if (githubPage > 50) return send({items:[],more:false});
+      let limited;
+      const results = [];
+      for (const {group,t} of tasks.slice(offset, offset + batchSize)) {
+        if (res.destroyed) return;
+        try { results.push({...await github("search/issues?" + new URLSearchParams({q:[base,matchTech(t),...group].filter(Boolean).join(" "),sort,order:sort==="comments"?"asc":"desc",per_page:perPage,page:githubPage}),s,90000),t}); }
+        catch(e) { if (!(e instanceof RateLimit)) throw e; limited=e; break; }
+      }
+      if (!results.length && limited) throw limited;
+      const found = new Map();
+      for (const result of results) for (const row of result.items) {
+        const item = issue(row);
+        if (swocRepos.has(item.repo)) {
+          if (!found.has(item.url)) found.set(item.url,{...item,updated:row.updated_at || row.created_at,matches:[]});
+          if(result.t && !found.get(item.url).matches.includes(result.t)) found.get(item.url).matches.push(result.t);
+        }
+      }
+      return send({items:[...found.values()].sort((a,b)=>sort==="comments"?a.comments-b.comments:Date.parse(sort==="updated"?b.updated:b.date)-Date.parse(sort==="updated"?a.updated:a.date)),
+        more:page<5000 && (offset+batchSize<tasks.length || results.some(r=>githubPage*perPage<Math.min(r.total_count,1000))),
+        partial:results.some(r=>r.incomplete_results),...(limited?{retryAt:limited.until}: {})});
     }
     if (path === "/search") return send(await search(p, s));
     if (

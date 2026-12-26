@@ -12,7 +12,7 @@ export function clearSession() {
     for (const key of [tokenKey, verifierKey, pendingKey]) sessionStorage.removeItem(key);
   }
 }
-export function request(path, data) {
+export function request(path, data, signal) {
   const headers = {};
   let token;
   try {
@@ -28,6 +28,7 @@ export function request(path, data) {
     ...(data ? { body: JSON.stringify(data) } : {}),
     credentials: remote ? "omit" : "same-origin",
     cache: "no-store",
+    ...(signal ? {signal} : {}),
   });
 }
 export async function startLogin() {

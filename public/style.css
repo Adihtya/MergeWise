@@ -251,7 +251,7 @@ form input {
 }
 .layout {
   display: grid;
-  grid-template-columns: 265px 1fr;
+  grid-template-columns: 265px minmax(0, 1fr);
   gap: 26px;
   align-items: start;
   margin-bottom: 60px;
@@ -357,6 +357,8 @@ aside select {
   font-size: 21px;
 }
 .results {
+  grid-column: 2;
+  width: 100%;
   min-width: 0;
 }
 article {
@@ -504,7 +506,7 @@ dialog a {
     width: 70%;
   }
   .layout {
-    grid-template-columns: 230px 1fr;
+    grid-template-columns: 230px minmax(0, 1fr);
     gap: 14px;
   }
   .meta {
