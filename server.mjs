@@ -27,7 +27,7 @@ const {
   PORT = 4173,
 } = process.env;
 const origin = process.env.APP_URL || "http://localhost:" + PORT;
-const backendOrigin = process.env.BACKEND_URL || origin;
+const backendOrigin = process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || origin;
 for (const value of [origin, backendOrigin]) {
   const parsed = new URL(value);
   if (parsed.origin !== value || !["http:", "https:"].includes(parsed.protocol))
@@ -36,7 +36,7 @@ for (const value of [origin, backendOrigin]) {
     throw Error("Hosted origins must use HTTPS.");
 }
 const splitHost = backendOrigin !== origin;
-if (process.env.RENDER && ["BACKEND_URL", "APP_URL", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GCLOUD_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS"].some((name) => !process.env[name]))
+if (process.env.RENDER && ["APP_URL", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GCLOUD_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS"].some((name) => !process.env[name]))
   throw Error("Render backend configuration is incomplete.");
 if (process.env.RENDER && process.env.MERGEWISE_STORAGE !== "firestore")
   throw Error("Render requires Firestore; local disk is ephemeral.");

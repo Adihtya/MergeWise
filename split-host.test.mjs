@@ -18,7 +18,7 @@ test(
   { timeout: 90000 },
   async (t) => {
     const stub = `globalThis.fetch=async(url,options)=>{
-    if(url==="https://github.com/login/oauth/access_token" && options.body.get("redirect_uri")===process.env.BACKEND_URL+"/callback" && options.body.get("code")==="valid") return Response.json({access_token:"fixture-token"});
+    if(url==="https://github.com/login/oauth/access_token" && options.body.get("redirect_uri")===process.env.RENDER_EXTERNAL_URL+"/callback" && options.body.get("code")==="valid") return Response.json({access_token:"fixture-token"});
     if(url==="https://api.github.com/user") return Response.json({login:"fixture-user",id:987654});
     if(url.startsWith("https://api.github.com/search/issues?")) return Response.json({items:[],total_count:0});
     throw Error("Unexpected fixture GitHub request");
@@ -34,7 +34,8 @@ test(
         env: {
           ...process.env,
           APP_URL: front,
-          BACKEND_URL: back,
+          BACKEND_URL: "",
+          RENDER_EXTERNAL_URL: back,
           HOST: "127.0.0.1",
           PORT: "44182",
           GITHUB_CLIENT_ID: "fixture-client",
