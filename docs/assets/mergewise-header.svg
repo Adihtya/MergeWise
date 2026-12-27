@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="title description">
   <title id="title">MergeWise — Find issues worth your time.</title>
-  <desc id="description">MergeWise logo and name on a dark green background, with three contribution signals: skills, availability and maintainer insights.</desc>
+  <desc id="description">MergeWise negative-space M and W monogram and name on a dark green background, with three contribution signals: skills, availability and maintainer insights.</desc>
   <defs>
     <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#102d26"/><stop offset="1" stop-color="#071b16"/></linearGradient>
     <linearGradient id="accent"><stop stop-color="#67e8b4"/><stop offset="1" stop-color="#159978"/></linearGradient>
@@ -11,13 +11,7 @@
   <circle cx="1150" cy="30" r="240" fill="#53e1a3" opacity=".035"/>
   <circle cx="1150" cy="30" r="165" fill="none" stroke="#6de7b1" stroke-opacity=".12"/>
   <circle cx="1150" cy="30" r="200" fill="none" stroke="#6de7b1" stroke-opacity=".07"/>
-  <g transform="translate(76 68) scale(2.7)">
-    <rect width="34" height="34" rx="10" fill="#08795c"/>
-    <g fill="none" stroke="white" stroke-width="2.3">
-      <path d="M11 11v12m12-12c0 8-12 3-12 12"/>
-      <circle cx="11" cy="9" r="2.4"/><circle cx="23" cy="9" r="2.4"/><circle cx="11" cy="25" r="2.4"/>
-    </g>
-  </g>
+  <path transform="translate(68 60) scale(.9)" fill="#75deb7" fill-rule="evenodd" d="M8 22 28 8 60 27 92 8 112 22V78L80 100 60 87 40 100 8 78ZM30 34V73L45 85 60 74 75 85 90 73V34L76 44 75 63 60 52 45 63 44 44Z"/>
   <text x="196" y="139" fill="#f2fcf6" font-family="Arial,Helvetica,sans-serif" font-size="76" font-weight="700" letter-spacing="-3">MergeWise</text>
   <rect x="77" y="194" width="66" height="4" rx="2" fill="url(#accent)"/>
   <text x="76" y="249" fill="#ebfbf1" font-family="Arial,Helvetica,sans-serif" font-size="36" font-weight="600">Find issues worth your time.</text>
@@ -27,9 +21,5 @@
     <rect x="240" y="330" width="184" height="40" rx="20" fill="#163d30" stroke="#2d6550"/><text x="332" y="356" text-anchor="middle">Availability signals</text>
     <rect x="438" y="330" width="191" height="40" rx="20" fill="#163d30" stroke="#2d6550"/><text x="533.5" y="356" text-anchor="middle">Maintainer insights</text>
   </g>
-  <g transform="translate(865 106)" stroke="#68dca8" stroke-width="3" fill="none" opacity=".65">
-    <path d="M0 60v150M0 165C0 80 165 140 165 35"/>
-    <circle cy="35" r="17" fill="#102d26"/><circle cy="235" r="17" fill="#102d26"/><circle cx="165" cy="10" r="17" fill="#102d26"/>
-    <path d="M0 52v166M165 27v8"/>
-  </g>
+  <path transform="translate(840 96) scale(2.25)" fill="#75deb7" opacity=".13" fill-rule="evenodd" d="M8 22 28 8 60 27 92 8 112 22V78L80 100 60 87 40 100 8 78ZM30 34V73L45 85 60 74 75 85 90 73V34L76 44 75 63 60 52 45 63 44 44Z"/>
 </svg>
