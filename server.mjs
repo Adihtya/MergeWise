@@ -1,3 +1,4 @@
+import {previewItems} from "./preview.mjs";
 import { publicCache } from "./public-cache.mjs";
 import {
   firstTeamReplyDuration,
@@ -133,6 +134,39 @@ function issue(i) {
     body: (i.body || "").slice(0, 6000),
     url: i.html_url,
   };
+}
+const previewPools = publicCache({maxEntries:2, fresh:180000, stale:900000});
+async function preview(p, winter) {
+  const pool = await previewPools(winter ? "swoc" : "discover", async () => {
+    const repos = winter ? [...swocRepos].slice(0,16) : [
+      "microsoft/vscode","facebook/react","vercel/next.js","nodejs/node",
+      "python/cpython","pandas-dev/pandas","rust-lang/rust","golang/go",
+      "microsoft/TypeScript","vuejs/core","django/django","kubernetes/kubernetes",
+    ];
+    const groups = [];
+    for (const repo of repos) {
+      if (!groups.length || groups.at(-1).join(" ").length + repo.length > 172) groups.push([]);
+      groups.at(-1).push("repo:" + repo);
+    }
+    const pages = await Promise.all(groups.map(group => guestGitHub("search/issues?" +
+      new URLSearchParams({q:"is:public is:issue is:open archived:false "+group.join(" "),
+        sort:"created",order:"desc",per_page:100,page:1}), {})));
+    const rows = pages.flatMap(page=>page.items.filter(i=>!i.pull_request)
+      .map(i=>({...issue(i),updated:i.updated_at || i.created_at})))
+      .filter(i=>repos.includes(i.repo));
+    const metadata = new Map();
+    if (!winter) await Promise.all([...new Set(rows.map(i=>i.repo))].map(async repo => {
+      const data = (await sharedPublic("public-repo:"+repo, async () => {
+        const row = await guestGitHub("repos/"+repo,{});
+        if(row.private) throw Error("Public repository required");
+        return {stargazers_count:row.stargazers_count,language:row.language};
+      })).value;
+      if (!data.private && data.stargazers_count>=1000) metadata.set(repo,data.language);
+    }));
+    return rows.filter(i=>winter || metadata.has(i.repo)).map(i=>({...i,repo_language:metadata.get(i.repo)}));
+  });
+  return {items:previewItems(pool.value,p,languages),preview:true,more:true,
+    stale:pool.stale,updatedAt:pool.updatedAt};
 }
 async function search(p, s) {
   const tech = p.getAll("tech").map(clean).filter(Boolean).slice(0, 5);
@@ -901,6 +935,11 @@ export async function handler(req, res) {
         return detect(repos, (path) => requestGitHub(path, s, signal));
       });
       return send(stack);
+    }
+    if (!s.user && p.get("preview") === "1" && p.get("page") === "1" &&
+        !p.has("repo") && !p.has("mode") && (path === "/search" || path === "/swoc/issues") &&
+        !(path === "/swoc/issues" && p.has("tech"))) {
+      return send(await preview(p,path === "/swoc/issues"));
     }
     if (path === "/swoc") return send(swoc);
     if (path === "/swoc/issues") {

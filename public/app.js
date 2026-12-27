@@ -1418,6 +1418,7 @@ function showSearchLimit(until, next, partial) {
   tick();
 }
 async function load(next = false, alreadySaved = false) {
+  el("coverage").hidden = true;
   clearTimeout(filterTimer);
   const n = ++request;
   feedAbort?.abort();
@@ -1479,10 +1480,12 @@ async function load(next = false, alreadySaved = false) {
   if (lowCompetition()) p.set("free", "1");
   p.delete("low");
   p.set("page", next ? page + 1 : 1);
+  if (!next && !me.user && !metrics.some(k => p.get(k))) p.set("preview","1");
   try {
     const r = await api((current === "swoc" ? "swoc/issues?" : "search?") + p, undefined, controller.signal);
     if (request !== n) return;
-    if (next && !r.retryAt) page++;
+    if (r.preview) page = 0;
+    else if (next && !r.retryAt) page++;
     const known = new Map(items.map((i) => [i.url, i]));
     const fresh = [];
     for (const issue of r.items) {
@@ -1502,6 +1505,14 @@ async function load(next = false, alreadySaved = false) {
     items.push(...fresh);
     if (current === "swoc") items.sort((a,b)=>el("sort").value === "Discussion" ? a.comments-b.comments : Date.parse(el("sort").value === "Updated" ? b.updated : b.date)-Date.parse(el("sort").value === "Updated" ? a.updated : a.date));
     render();
+    if (r.preview || (!items.length && r.more && !r.retryAt)) {
+      const scope = current === "swoc" ? "SWOC" : "repositories with 1,000+ stars";
+      el("coverage").textContent = r.preview
+        ? "Quick preview from selected " + (current === "swoc" ? "SWOC projects" : "repositories with 1,000+ stars") + ". Search more projects below."
+        : "More results may be available in " + scope + ".";
+      el("coverage").hidden = false;
+      if (!items.length) el("list").innerHTML = '<div class="message">No matches in this batch.</div>';
+    }
     el("more").hidden = !r.more;
     if (r.retryAt) showSearchLimit(r.retryAt, next, true);
     else if (r.stale) notify("Showing cached public issues while refreshing GitHub data. Availability may have changed.");
@@ -1521,7 +1532,7 @@ async function load(next = false, alreadySaved = false) {
     if (n === request) {
       el("list").setAttribute("aria-busy", "false");
       el("more").disabled = false;
-      el("more").textContent = "Load more";
+      el("more").textContent = page === 0 ? "Search beyond preview" : "Load more";
     }
   }
 }

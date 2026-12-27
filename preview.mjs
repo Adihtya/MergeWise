@@ -1,0 +1,22 @@
+// Search a bounded public sample without making a GitHub call per keyword.
+export function previewItems(pool, p, languages, now = Date.now()) {
+  const words = (p.get("q") || "").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const skills = p.getAll("tech").slice(0,5);
+  const type = {Bug:"bug",Feature:"enhancement",Documentation:"documentation"}[p.get("type")];
+  const age = Number(p.get("age"));
+  const found = [];
+  for (const item of pool) {
+    if (p.has("free") && item.assigned !== 0) continue;
+    if (age > 0 && Date.parse(item.date) < now-age*86400000) continue;
+    const labels = item.labels.map(l=>l.toLowerCase());
+    if (type && !labels.includes(type) || p.has("first") && !labels.includes("good first issue")) continue;
+    const text = (item.title+" "+item.body).toLowerCase();
+    if (!words.every(w=>text.includes(w))) continue;
+    const matches = skills.filter(t=>languages.includes(t) ? item.repo_language===t : text.includes(t.toLowerCase()));
+    if (skills.length && !matches.length) continue;
+    found.push({...item,matches});
+  }
+  const sort = p.get("sort");
+  const field = sort==="Updated"?"updated":"date";
+  return found.sort((a,b)=>sort==="Discussion"?a.comments-b.comments:Date.parse(b[field])-Date.parse(a[field])).slice(0,20);
+}

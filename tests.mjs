@@ -5598,3 +5598,16 @@ test("public reads share rate limits across four concurrent lanes", async () => 
   assert.equal(calls, 4);
   assert.ok(results.every(r => r.reason instanceof RateLimit));
 });
+
+import {previewItems} from "./preview.mjs";
+test("preview intersects text, skills, labels and availability without changing shared issues",()=>{
+  const row={title:"Fix parsing",body:"Django parser",repo_language:"Python",assigned:0,labels:["Bug"],date:new Date().toISOString()};
+  const p=new URLSearchParams("q=fix+parser&tech=Python&free=1&type=Bug");
+  assert.deepEqual(previewItems([row,{...row,assigned:1}],p,["Python"]),[{...row,matches:["Python"]}]);
+  assert.equal(row.matches,undefined);
+  for(const key of ["tech","q","type","first"]) {
+    const other=new URLSearchParams(p);
+    other.set(key,key==="type"?"Feature":"missing");
+    assert.equal(previewItems([row],other,["Python"]).length,0);
+  }
+});
