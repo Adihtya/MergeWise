@@ -5611,3 +5611,13 @@ test("preview intersects text, skills, labels and availability without changing 
     assert.equal(previewItems([row],other,["Python"]).length,0);
   }
 });
+
+import {publicCache as boundedPublicCache} from "./public-cache.mjs";
+test("cache saturation is retryable overload rather than a bad gateway",async()=>{
+  const cache=boundedPublicCache({maxEntries:1});
+  let finish;
+  const first=cache("one",()=>new Promise(resolve=>finish=resolve));
+  await assert.rejects(cache("two",()=>[]),e=>e.localStatus===503&&e.retryAt>Date.now());
+  finish([]);
+  await first;
+});

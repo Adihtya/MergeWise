@@ -1505,11 +1505,20 @@ async function load(next = false, alreadySaved = false) {
     items.push(...fresh);
     if (current === "swoc") items.sort((a,b)=>el("sort").value === "Discussion" ? a.comments-b.comments : Date.parse(el("sort").value === "Updated" ? b.updated : b.date)-Date.parse(el("sort").value === "Updated" ? a.updated : a.date));
     render();
+    if (!items.length && r.coverage?.unknownRepositories) {
+      el("coverage").textContent = "Repository checks are incomplete. Retry after GitHub becomes available.";
+      el("coverage").hidden = false;
+      el("list").innerHTML = '<div class="message">Could not verify qualifying repositories.</div>';
+    }
     if (r.preview || (!items.length && r.more && !r.retryAt)) {
       const scope = current === "swoc" ? "SWOC" : "repositories with 1,000+ stars";
       el("coverage").textContent = r.preview
         ? "Quick preview from selected " + (current === "swoc" ? "SWOC projects" : "repositories with 1,000+ stars") + ". Search more projects below."
-        : "More results may be available in " + scope + ".";
+        : r.coverage?.unknownRepositories
+          ? "Some repository checks failed. More issues may be available after retrying."
+          : r.coverage?.excludedByStars
+          ? r.coverage.excludedByStars + " candidates in this batch were below the 1,000-star minimum. Search the next batch."
+          : "More results may be available in " + scope + ".";
       el("coverage").hidden = false;
       if (!items.length) el("list").innerHTML = '<div class="message">No matches in this batch.</div>';
     }

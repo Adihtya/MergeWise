@@ -290,6 +290,8 @@ async function search(p, s) {
     );
   return {
     items,
+    coverage: {candidates:candidates.length, excludedByStars:candidates.filter(i=>stars.has(i.repo)&&stars.get(i.repo)<1000).length,
+      unknownRepositories:repositories.filter(repo=>!stars.has(repo)).length},
     more: page < 50 && results.some((r) => r.total_count > 20 * page),
     retryAt: limited?.until,
     partial: starUnavailable || results.some((r) => r.incomplete_results),
@@ -1042,6 +1044,11 @@ export async function handler(req, res) {
         Math.max(1, Math.ceil((e.until - Date.now()) / 1000)),
       );
       return send({ error: e.message, retryAt: e.until });
+    }
+    if (e.retryAt) {
+      res.setHeader("Retry-After", Math.max(1,Math.ceil((e.retryAt-Date.now())/1000)));
+      res.statusCode = e.localStatus || 503;
+      return send({error:e.message,retryAt:e.retryAt});
     }
     res.statusCode = e.localStatus || 502;
     send({ error: e.message, ...(e.code ? { code: e.code } : {}) });

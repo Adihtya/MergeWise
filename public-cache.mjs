@@ -14,7 +14,7 @@ export function publicCache({
   async function run(load) {
     if (active >= concurrency) {
       if (queue.length >= maxQueue)
-        throw Error("Public feed is busy. Please retry shortly.");
+        throw Object.assign(Error("Public feed is busy. Please retry shortly."), {localStatus:503, retryAt:now()+10000});
       await new Promise((resolve) => queue.push(resolve));
     } else active++;
     try {
@@ -49,7 +49,7 @@ export function publicCache({
     if (!entry) {
       if (entries.size >= maxEntries) {
         const oldest = [...entries].find(([, e]) => !e.pending);
-        if (!oldest) throw Error("Public feed is busy. Please retry shortly.");
+        if (!oldest) throw Object.assign(Error("Public feed is busy. Please retry shortly."), {localStatus:503, retryAt:now()+10000});
         entries.delete(oldest[0]);
       }
       entry = { at: 0, retry: 0 };
