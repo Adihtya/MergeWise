@@ -64,7 +64,7 @@ export function githubClient(fetcher = fetch, now = Date.now, publicAuth) {
           ...(query ? { "Content-Type": "application/json" } : {}),
           "User-Agent": "MergeWise",
           ...(s.token ? { Authorization: "Bearer " + s.token } :
-            publicAuth && /^(search\/issues\?|repos\/[\w.-]+\/[\w.-]+$)/.test(path)
+            publicAuth && /^(search\/issues\?|repos\/[\w.-]+\/[\w.-]+(?:\/readme|\/community\/profile)?$)/.test(path)
               ? { Authorization: publicAuth } : {}),
         },
         signal,

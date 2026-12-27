@@ -898,7 +898,7 @@ export async function handler(req, res) {
       const repo=p.get("repo");
       if(!/^[\w-]+\/[\w.-]+$/.test(repo||"")||repo.includes("..")){res.statusCode=400;return send({error:"Invalid repository"});}
       return send(await cached((s.user?.id||0)+"/guide/"+repo,1800000,async()=>{
-        const get=async path=>{try{return await requestGitHub(path,s);}catch(error){if(error.status===404)return null;throw error;}};
+        const get=async path=>{try{return await (s.token?requestGitHub:guestGitHub)(path,s);}catch(error){if(error.status===404)return null;throw error;}};
         const [meta,community,readme]=await Promise.all([get("repos/"+repo),get("repos/"+repo+"/community/profile"),get("repos/"+repo+"/readme")]);
         const safe=url=>{try {const u=new URL(url);return u.protocol==="https:"&&["github.com","raw.githubusercontent.com"].includes(u.hostname)?u.href:null;}catch{return null;}};
         const setup=readme?.encoding==="base64" ? Buffer.from(readme.content||"","base64").toString("utf8").slice(0,20000) : "";

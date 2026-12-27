@@ -5730,3 +5730,9 @@ test('feedback and tracking preserve independent fields and reject conflicts and
  assert.equal(personalizeIssues(rows,hidden).length,1);assert.equal(rows.length,2);
  const cleared=updateActivity(hidden,{url,field:'feedback',value:'',previous:hidden[url]});assert.equal(cleared[url].status,'working');
 });
+
+test('guest repository guides authenticate only public repository documentation endpoints',async()=>{
+ const headers=[];const client=githubClient(async(url,options)=>{headers.push(options.headers.Authorization);return Response.json({});},Date.now,'Basic public-app');
+ for(const path of ['repos/org/repo/readme','repos/org/repo/community/profile','user','repos/org/repo/issues/1'])await client(path,{});
+ assert.deepEqual(headers,['Basic public-app','Basic public-app',undefined,undefined]);
+});
