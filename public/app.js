@@ -1,5 +1,6 @@
 import { request as apiRequest, finishLogin, startLogin, clearSession } from "/network.mjs";
 import {
+  rankPersonalIssues,
   skillMatches,
   contributionPreferences,
   availabilityStatus,
@@ -169,15 +170,24 @@ function renderCodeBlock(source, info) {
     <pre tabindex="0" aria-label="${esc(label)} code block"><code${language ? ` class="language-${esc(id)}"` : ""}>${esc(source)}</code></pre>
   </div>`;
 }
-const md = window.markdownit({ html: false, linkify: true });
-md.renderer.rules.image = (tokens, k) =>
-  esc(tokens[k].content || "Image on GitHub");
-md.renderer.rules.fence = (tokens, k) =>
-  renderCodeBlock(tokens[k].content, tokens[k].info);
-md.renderer.rules.code_block = (tokens, k) =>
-  renderCodeBlock(tokens[k].content, "");
-md.renderer.rules.table_open = () =>
-  '<table tabindex="0" aria-label="Issue description table">\n';
+let markdownReady;
+function loadMarkdown() {
+  return markdownReady ??= import("/markdown.js").then(() => {
+    const md = window.markdownit({ html: false, linkify: true });
+    md.renderer.rules.image = (tokens, k) =>
+      esc(tokens[k].content || "Image on GitHub");
+    md.renderer.rules.fence = (tokens, k) =>
+      renderCodeBlock(tokens[k].content, tokens[k].info);
+    md.renderer.rules.code_block = (tokens, k) =>
+      renderCodeBlock(tokens[k].content, "");
+    md.renderer.rules.table_open = () =>
+      '<table tabindex="0" aria-label="Issue description table">\n';
+    return md;
+  }).catch(error => {
+    markdownReady = undefined;
+    throw error;
+  });
+}
 let dialogVersion = 0,
   previewIssue = null,
   dialogIssue = null;
@@ -1408,6 +1418,7 @@ function showSearchLimit(until, next, partial) {
   tick();
 }
 async function load(next = false, alreadySaved = false) {
+  el("coverage").hidden = true;
   clearTimeout(filterTimer);
   const n = ++request;
   feedAbort?.abort();
@@ -1438,16 +1449,13 @@ async function load(next = false, alreadySaved = false) {
     return;
   }
   if (current === "swoc" && !swocCatalog) {
-    el("list").innerHTML = '<div class="message">Loading SWoC projects…</div>';
-    try {
-      const catalog = await api("swoc");
+    void api("swoc").then(catalog => {
       if (n !== request) return;
       swocCatalog = catalog;
       el("swocSource").innerHTML = `${esc(catalog.season)} · ${catalog.projects.length} repositories · Snapshot ${esc(catalog.updatedAt.slice(0,10))}. <a href="https://www.swoc.in/projects" target="_blank" rel="noopener noreferrer">Official list</a>`;
-    } catch (e) {
-      if (n === request) {el("list").innerHTML = `<div class="message">${esc(e.message)} <button id="swocRetry">Retry</button></div>`; el("swocRetry").onclick=()=>load();}
-      return;
-    }
+    }).catch(e => {
+      if (n === request) notify("Project list unavailable. " + e.message);
+    });
   }
   const p = current === "forYou" ? feedParams(profile.developer) : params();
   if (current === "discover") {
@@ -1472,10 +1480,12 @@ async function load(next = false, alreadySaved = false) {
   if (lowCompetition()) p.set("free", "1");
   p.delete("low");
   p.set("page", next ? page + 1 : 1);
+  if (!next && !me.user && !metrics.some(k => p.get(k))) p.set("preview","1");
   try {
     const r = await api((current === "swoc" ? "swoc/issues?" : "search?") + p, undefined, controller.signal);
     if (request !== n) return;
-    if (next && !r.retryAt) page++;
+    if (r.preview) page = 0;
+    else if (next && !r.retryAt) page++;
     const known = new Map(items.map((i) => [i.url, i]));
     const fresh = [];
     for (const issue of r.items) {
@@ -1491,12 +1501,34 @@ async function load(next = false, alreadySaved = false) {
     }
     // Stable sorting preserves the user's preferred order for equal matches.
     if (current === "forYou")
-      fresh.sort((a, b) => b.matches.length - a.matches.length);
+      fresh.splice(0, fresh.length, ...rankPersonalIssues(fresh, profile.developer, me.user?.id));
     items.push(...fresh);
     if (current === "swoc") items.sort((a,b)=>el("sort").value === "Discussion" ? a.comments-b.comments : Date.parse(el("sort").value === "Updated" ? b.updated : b.date)-Date.parse(el("sort").value === "Updated" ? a.updated : a.date));
     render();
+    if (!items.length && r.coverage?.unknownRepositories) {
+      el("coverage").textContent = "Repository checks are incomplete. Retry after GitHub becomes available.";
+      el("coverage").hidden = false;
+      el("list").innerHTML = '<div class="message">Could not verify qualifying repositories.</div>';
+    }
+    if (r.indexed) {
+      el("coverage").hidden=false;
+      el("coverage").textContent="Searching "+r.coverage.issues+" indexed issues across "+r.coverage.repositories+" repositories. Updated "+new Date(r.updatedAt).toLocaleString()+". Coverage is sampled and may omit issues.";
+    }
+    if (r.preview || (!items.length && r.more && !r.retryAt)) {
+      const scope = current === "swoc" ? "SWOC" : "repositories with 1,000+ stars";
+      el("coverage").textContent = r.preview
+        ? "Quick preview from selected " + (current === "swoc" ? "SWOC projects" : "repositories with 1,000+ stars") + ". Search more projects below."
+        : r.coverage?.unknownRepositories
+          ? "Some repository checks failed. More issues may be available after retrying."
+          : r.coverage?.excludedByStars
+          ? r.coverage.excludedByStars + " candidates in this batch were below the 1,000-star minimum. Search the next batch."
+          : "More results may be available in " + scope + ".";
+      el("coverage").hidden = false;
+      if (!items.length) el("list").innerHTML = '<div class="message">No matches in this batch.</div>';
+    }
     el("more").hidden = !r.more;
     if (r.retryAt) showSearchLimit(r.retryAt, next, true);
+    else if (r.stale) notify("Showing cached public issues while refreshing GitHub data. Availability may have changed.");
     else if (r.partial) notify("GitHub returned partial results.");
   } catch (e) {
     if (n !== request) return;
@@ -1513,7 +1545,7 @@ async function load(next = false, alreadySaved = false) {
     if (n === request) {
       el("list").setAttribute("aria-busy", "false");
       el("more").disabled = false;
-      el("more").textContent = "Load more";
+      el("more").textContent = page === 0 ? "Search beyond preview" : "Load more";
     }
   }
 }
@@ -1546,7 +1578,7 @@ function showCriteria(d) {
   el("criteria").innerHTML = d
     ? `<div class="tags">${d.tech.map((t) => `<span class="tag match">${esc(t)}</span>`).join("") || "All technologies"}</div>
     <ul>${filters.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
-    ${d.tech.length > 1 ? "<p>Each page puts issues matching more skills first. Your sort order breaks ties.</p>" : ""}
+    ${d.tech.length > 1 ? "<p>Each page prioritizes matching skills and contribution preferences, with repository variety and daily personalized ordering among similar matches.</p>" : ""}
     <p class="hint">These are your saved profile defaults. Current Discover filters and saved searches are separate and do not change them.</p>`
     : "<p>Save your skills and contribution preferences to start receiving recommendations.</p>";
   el("editFeed").textContent = d ? "Edit profile" : "Set up profile";
@@ -1881,7 +1913,15 @@ async function openInsights(issue) {
     target.innerHTML = `<p class="insight-warning" role="alert">Could not load repository insights: ${esc(e.message)}</p>`;
   }
 }
-function showDetails(i) {
+async function showDetails(i) {
+  const version = ++dialogVersion;
+  let md;
+  try { md = await loadMarkdown(); }
+  catch {
+    if (version === dialogVersion) notify("Could not load the issue preview. Please retry.");
+    return;
+  }
+  if (version !== dialogVersion) return;
   checkLinks([i]);
   popup(
     `<div class="preview-head">${icon("circle-dot")} ${esc(i.repo)} #${i.number}</div>

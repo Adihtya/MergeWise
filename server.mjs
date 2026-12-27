@@ -1,3 +1,5 @@
+import {previewItems} from "./preview.mjs";
+import { publicCache } from "./public-cache.mjs";
 import {
   firstTeamReplyDuration,
   firstTeamReviewDuration,
@@ -67,6 +69,34 @@ async function github(path, s, ttl = 300000) {
   return cached((s.user?.id || 0) + path, ttl, () => requestGitHub(path, s));
 }
 const requestGitHub = githubClient();
+const guestGitHub = id && secret
+  ? githubClient(fetch, Date.now, "Basic " + Buffer.from(id + ":" + secret).toString("base64"))
+  : requestGitHub;
+const sharedPublic = publicCache();
+// One serialized public landing page. Never store user-specific or partial responses.
+const guestFeeds = new Map();
+let swocLanding;
+function sendLanding(res, page) {
+  res.setHeader("Content-Type", "application/json");
+  res.end(page.body);
+}
+async function publicSearch(query, s) {
+  // Only server-built public issue queries may enter this cache.
+  if (!query.get("q").startsWith("is:public is:issue is:open archived:false"))
+    throw Error("Public search scope required");
+  query.sort();
+  const result = await sharedPublic("issues:" + query, async () => {
+    const response = await (s.token ? requestGitHub : guestGitHub)("search/issues?" + query, s);
+    return {total_count: response.total_count, incomplete_results: response.incomplete_results,
+      items: response.items.filter(i => !i.pull_request).map(i => ({
+        id:i.id, repository_url:i.repository_url, number:i.number, title:i.title,
+        labels:i.labels.map(l=>({name:l.name})), comments:i.comments,
+        created_at:i.created_at, updated_at:i.updated_at, assignees:(i.assignees||[]).map(()=>({})),
+        body:(i.body||"").slice(0,6000), html_url:i.html_url
+      }))};
+  });
+  return {...result.value, stale:result.stale, updatedAt:result.updatedAt};
+}
 const clean = (x) =>
   String(x || "")
     .replace(/[^\p{L}\p{N} .#+_-]/gu, " ")
@@ -105,6 +135,92 @@ function issue(i) {
     url: i.html_url,
   };
 }
+let issueIndex;
+try { issueIndex=JSON.parse(await readFile(new URL("./data/issue-index.json",import.meta.url),"utf8")); }
+catch { issueIndex={updatedAt:0,repos:[],failed:[]}; }
+let indexDb;
+if(process.env.MERGEWISE_STORAGE === "firestore") {
+  const {getFirestore}=await import("firebase-admin/firestore");
+  const {restoreIssueIndex}=await import("./issue-index-store.mjs");
+  indexDb=getFirestore();
+  try {issueIndex=await restoreIssueIndex(indexDb,issueIndex);}
+  catch {console.error("Persistent public index unavailable; bundled snapshot remains available");}
+}
+const {saveIssueRepository}=await import("./issue-index-store.mjs");
+let indexRows;
+let indexCursor=0,indexRefreshing=false;
+setInterval(async()=>{
+  if(!process.env.RENDER || indexRefreshing || !issueIndex.repos.length)return;
+  indexRefreshing=true;
+  const slot=indexCursor++ % issueIndex.repos.length, old=issueIndex.repos[slot];
+  try {
+    const headers={"User-Agent":"MergeWise",Authorization:"Basic "+Buffer.from(id+":"+secret).toString("base64")};
+    const meta=await fetch("https://api.github.com/repos/"+old.repo,{headers,signal:AbortSignal.timeout(10000)});
+    if(!meta.ok)return;
+    const repository=await meta.json();
+    if(repository.private || repository.archived){
+      const next={...old,items:[],stars:0,updatedAt:Date.now()};
+      if(indexDb)await saveIssueRepository(indexDb,next);
+      issueIndex.repos[slot]=next;indexRows=undefined;return;
+    }
+    const response=await fetch("https://api.github.com/repos/"+old.repo+"/issues?state=open&sort=updated&per_page=50",{headers,signal:AbortSignal.timeout(10000)});
+    if(!response.ok)return;
+    const items=(await response.json()).filter(i=>!i.pull_request).map(i=>({...issue(i),body:(i.body||"").slice(0,1500),updated:i.updated_at,repo_language:repository.language}));
+    const next={...old,stars:repository.stargazers_count,language:repository.language,items,updatedAt:Date.now()};
+    if(indexDb)await saveIssueRepository(indexDb,next);
+    issueIndex.repos[slot]=next;indexRows=undefined;
+  }catch {}finally {indexRefreshing=false;}
+},30000).unref();
+async function indexedFeed(p,winter) {
+  const page=Math.min(1000,Math.max(1,Number(p.get("page"))||1));
+  indexRows ??= {
+    discover:issueIndex.repos.filter(r=>r.stars>=1000).flatMap(r=>r.items),
+    swoc:issueIndex.repos.filter(r=>r.swoc&&swocRepos.has(r.repo)).flatMap(r=>r.items),
+  };
+  let rows=indexRows[winter?"swoc":"discover"];
+  if(p.has("repo"))rows=rows.filter(i=>i.repo===p.get("repo"));
+  const query=new URLSearchParams(p);
+  if(p.get("mode")==="uncommented")query.set("free","1");
+  const filtered=p.get("mode")==="uncommented"?rows.filter(i=>i.comments===0):rows;
+  const items=previewItems(filtered,query,languages,Date.now(),11,(page-1)*10);
+  return {items:items.slice(0,10),more:items.length>10,indexed:true,updatedAt:issueIndex.updatedAt,
+    coverage:{repositories:issueIndex.repos.filter(r=>winter?r.swoc:r.stars>=1000).length,
+      issues:rows.length,failedRepositories:issueIndex.failed.length},
+    stale:Date.now()-issueIndex.updatedAt>3600000};
+}
+const previewPools = publicCache({maxEntries:2, fresh:180000, stale:900000, copyForReader: pool => pool});
+async function preview(p, winter) {
+  const pool = await previewPools(winter ? "swoc" : "discover", async () => {
+    const repos = winter ? [...swocRepos].slice(0,16) : [
+      "microsoft/vscode","facebook/react","vercel/next.js","nodejs/node",
+      "python/cpython","pandas-dev/pandas","rust-lang/rust","golang/go",
+      "microsoft/TypeScript","vuejs/core","django/django","kubernetes/kubernetes",
+    ];
+    const groups = [];
+    for (const repo of repos) {
+      if (!groups.length || groups.at(-1).join(" ").length + repo.length > 172) groups.push([]);
+      groups.at(-1).push("repo:" + repo);
+    }
+    const pages = await Promise.all(groups.map(group => guestGitHub("search/issues?" +
+      new URLSearchParams({q:"is:public is:issue is:open archived:false "+group.join(" "),
+        sort:"created",order:"desc",per_page:100,page:1}), {})));
+    const rows = pages.flatMap(page=>page.items.filter(i=>!i.pull_request)
+      .map(i=>({...issue(i),updated:i.updated_at || i.created_at})))
+      .filter(i=>repos.includes(i.repo));
+    const metadata = new Map();
+    if (!winter) await Promise.all([...new Set(rows.map(i=>i.repo))].map(async repo => {
+      const data = (await sharedPublic("public-repo:"+repo, async () => {
+        const row = await guestGitHub("repos/"+repo,{});
+        if(row.private) throw Error("Public repository required");
+        return {stargazers_count:row.stargazers_count,language:row.language};
+      })).value;
+      if (!data.private && data.stargazers_count>=1000) metadata.set(repo,data.language);
+    }));
+    return rows.filter(i=>winter || metadata.has(i.repo)).map(i=>({...i,repo_language:metadata.get(i.repo)}));
+  });
+  return {items:previewItems(pool.value,p,languages),preview:true,more:true,
+    stale:pool.stale,updatedAt:pool.updatedAt};
+}
 async function search(p, s) {
   const tech = p.getAll("tech").map(clean).filter(Boolean).slice(0, 5);
   const page = Math.min(50, Math.max(1, +p.get("page") || 1));
@@ -121,7 +237,7 @@ async function search(p, s) {
     p.has("first") ? 'label:"good first issue"' : "",
     type ? "label:" + type : "",
     age > 0 && age <= 365
-      ? "created:>=" + new Date(Date.now() - age * 86400000).toISOString()
+      ? "created:>=" + new Date(Date.now() - age * 86400000).toISOString().slice(0,10)
       : "",
   ];
   const sort =
@@ -142,7 +258,7 @@ async function search(p, s) {
         page,
       });
       try {
-        return { ...(await github("search/issues?" + query, s, 90000)), t };
+        return { ...(await publicSearch(query, s)), t };
       } catch (e) {
         if (!(e instanceof RateLimit)) throw e;
         limited = e;
@@ -177,11 +293,8 @@ async function search(p, s) {
           .join("\n") +
         "}";
       try {
-        const response = await cached(
-          s.user.id + "/stars/" + batch.join(","),
-          1800000,
-          () => requestGitHub("graphql", s, undefined, query),
-        );
+        const response = (await sharedPublic("public-stars:" + batch.join(","),
+          () => requestGitHub("graphql", s, undefined, query))).value;
         batch.forEach((repo, index) => {
           const alias = "r" + index;
           const value = response.data?.[alias];
@@ -202,9 +315,13 @@ async function search(p, s) {
       }
     }
   } else {
-    for (const repo of repositories) {
+    await Promise.all(repositories.map(async (repo) => {
       try {
-        const metadata = await github("repos/" + repo, s, 1800000);
+        const metadata = (await sharedPublic("public-repo:" + repo, async () => {
+          const row = await guestGitHub("repos/" + repo, s);
+          if (row.private) throw Error("Public repository required");
+          return {stargazers_count:row.stargazers_count, language:row.language};
+        })).value;
         if (!Number.isFinite(metadata.stargazers_count))
           throw Error("Unknown star count");
         stars.set(repo, metadata.stargazers_count);
@@ -213,7 +330,7 @@ async function search(p, s) {
         starUnavailable = true;
         if (e instanceof RateLimit) limited = e;
       }
-    }
+    }));
   }
   const items = candidates
     .filter((i) => stars.get(i.repo) >= 1000)
@@ -226,9 +343,13 @@ async function search(p, s) {
     );
   return {
     items,
+    coverage: {candidates:candidates.length, excludedByStars:candidates.filter(i=>stars.has(i.repo)&&stars.get(i.repo)<1000).length,
+      unknownRepositories:repositories.filter(repo=>!stars.has(repo)).length},
     more: page < 50 && results.some((r) => r.total_count > 20 * page),
     retryAt: limited?.until,
     partial: starUnavailable || results.some((r) => r.incomplete_results),
+    stale: results.some(r=>r.stale),
+    updatedAt: Math.min(...results.map(r=>r.updatedAt)),
   };
 }
 async function insights(repo, s, selected) {
@@ -456,6 +577,14 @@ export async function handler(req, res) {
       res.setHeader("Content-Type", mime + "; charset=utf-8");
       return res.end(await readFile(file));
     }
+    const landing = req.method === "GET" && path === "/swoc/issues" &&
+      [...p].every(([key, value]) => (
+        (key === "page" && value === "1") || (key === "mode" && value === "latest") ||
+        (key === "sort" && value === "Newest") || (key === "type" && value === "All types") ||
+        (key === "age" && value === "0") || (key === "q" && !value)
+      ));
+    if (landing && swocLanding?.until > Date.now())
+      return sendLanding(res, swocLanding);
     const bearer = req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
     const sid = bearer || req.headers.cookie?.match(
       /(?:^|; )__session=([a-f0-9]{64})(?:;|$)/,
@@ -862,6 +991,15 @@ export async function handler(req, res) {
       });
       return send(stack);
     }
+    if ((process.env.RENDER || process.env.MERGEWISE_INDEX === "1") && (path === "/search" || path === "/swoc/issues") && p.get("mode") !== "low") {
+      if(path === "/swoc/issues" && p.has("repo") && !swocRepos.has(p.get("repo"))) {
+        res.statusCode=400;return send({error:"Choose a repository from the official SWoC list."});
+      }
+      if(path === "/swoc/issues" && p.has("mode") && !["latest","uncommented"].includes(p.get("mode"))) {
+        res.statusCode=400;return send({error:"Invalid SWoC issue filter."});
+      }
+      return send(await indexedFeed(p,path === "/swoc/issues"));
+    }
     if (path === "/swoc") return send(swoc);
     if (path === "/swoc/issues") {
       const repo = p.get("repo");
@@ -886,7 +1024,7 @@ export async function handler(req, res) {
         p.has("free") || mode !== "latest" ? "no:assignee" : "",
         p.has("first") ? 'label:"good first issue"' : "",
         type ? "label:"+type : "",
-        age > 0 && age <= 365 ? "created:>="+new Date(Date.now()-age*86400000).toISOString() : "",
+        age > 0 && age <= 365 ? "created:>="+new Date(Date.now()-age*86400000).toISOString().slice(0,10) : "",
         mode === "uncommented" ? "comments:0" : ""].filter(Boolean).join(" ");
       const sort = {Updated:"updated",Discussion:"comments"}[p.get("sort")] || "created";
       const matchTech = t => !t ? "" : languages.includes(t) ? 'language:"'+t+'"' : '"'+t+'" in:title,body';
@@ -905,7 +1043,7 @@ export async function handler(req, res) {
       const results = [];
       for (const {group,t} of tasks.slice(offset, offset + batchSize)) {
         if (res.destroyed) return;
-        try { results.push({...await github("search/issues?" + new URLSearchParams({q:[base,matchTech(t),...group].filter(Boolean).join(" "),sort,order:sort==="comments"?"asc":"desc",per_page:perPage,page:githubPage}),s,90000),t}); }
+        try { results.push({...await publicSearch(new URLSearchParams({q:[base,matchTech(t),...group].filter(Boolean).join(" "),sort,order:sort==="comments"?"asc":"desc",per_page:perPage,page:githubPage}),s),t}); }
         catch(e) { if (!(e instanceof RateLimit)) throw e; limited=e; break; }
       }
       if (!results.length && limited) throw limited;
@@ -917,11 +1055,32 @@ export async function handler(req, res) {
           if(result.t && !found.get(item.url).matches.includes(result.t)) found.get(item.url).matches.push(result.t);
         }
       }
-      return send({items:[...found.values()].sort((a,b)=>sort==="comments"?a.comments-b.comments:Date.parse(sort==="updated"?b.updated:b.date)-Date.parse(sort==="updated"?a.updated:a.date)),
+      const feed = {items:[...found.values()].sort((a,b)=>sort==="comments"?a.comments-b.comments:Date.parse(sort==="updated"?b.updated:b.date)-Date.parse(sort==="updated"?a.updated:a.date)),
         more:page<5000 && (offset+batchSize<tasks.length || results.some(r=>githubPage*perPage<Math.min(r.total_count,1000))),
-        partial:results.some(r=>r.incomplete_results),...(limited?{retryAt:limited.until}: {})});
+        stale:results.some(r=>r.stale),updatedAt:Math.min(...results.map(r=>r.updatedAt)),partial:results.some(r=>r.incomplete_results),...(limited?{retryAt:limited.until}: {})};
+      if (landing && !limited && !feed.stale && !feed.partial && feed.items.length) {
+        swocLanding = {
+          body: Buffer.from(JSON.stringify(feed)),
+          until: Math.min(Date.now() + 60000, feed.updatedAt + 300000),
+        };
+        return sendLanding(res, swocLanding);
+      }
+      return send(feed);
     }
-    if (path === "/search") return send(await search(p, s));
+    if (path === "/search") {
+      if (s.token || req.method !== "GET") return send(await search(p, s));
+      p.sort();
+      const key = p.toString();
+      const hit = guestFeeds.get(key);
+      if (hit?.until > Date.now()) return sendLanding(res, hit);
+      const feed = await search(p, s);
+      if (feed.partial || feed.retryAt || feed.stale || key.length > 1024) return send(feed);
+      const page = { body: Buffer.from(JSON.stringify(feed)),
+        until: Math.min(Date.now() + 60000, feed.updatedAt + 300000) };
+      if (guestFeeds.size >= 24) guestFeeds.delete(guestFeeds.keys().next().value);
+      guestFeeds.set(key, page);
+      return sendLanding(res, page);
+    }
     if (
       path === "/insights" &&
       /^[\w-]+\/[\w.-]+$/.test(p.get("repo")) &&
@@ -942,6 +1101,11 @@ export async function handler(req, res) {
         Math.max(1, Math.ceil((e.until - Date.now()) / 1000)),
       );
       return send({ error: e.message, retryAt: e.until });
+    }
+    if (e.retryAt) {
+      res.setHeader("Retry-After", Math.max(1,Math.ceil((e.retryAt-Date.now())/1000)));
+      res.statusCode = e.localStatus || 503;
+      return send({error:e.message,retryAt:e.retryAt});
     }
     res.statusCode = e.localStatus || 502;
     send({ error: e.message, ...(e.code ? { code: e.code } : {}) });

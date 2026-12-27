@@ -271,6 +271,7 @@ test("MergeWise browser checks", async (t) => {
       await p.click("#more");
       await p.waitForSelector("article:nth-child(2)");
       await p.click(".title");
+      await p.locator("dialog[open] .markdown").waitFor();
       assert.match(await p.innerText("dialog"), /<script>/);
       assert.equal(await p.innerText(".markdown h3"), "Difference");
       assert.equal(await p.locator(".markdown table").count(), 1);
@@ -843,7 +844,11 @@ test("MergeWise browser checks", async (t) => {
       assert.equal(calls, 6);
       await p.click("#forYou");
       await p.getByText(/5 of 6 repositories checked/).waitFor();
-      assert.equal(await p.locator("article").count(), 1);
+      // Personal ordering can change which five repositories are checked first.
+      // Every visible issue must still pass the historical median constraints.
+      const personalizedTitles = await p.locator(".title").allTextContents();
+      assert.ok(personalizedTitles.length > 0);
+      assert.ok(personalizedTitles.every(title => ["Issue 0", "Issue 5", "Issue 6"].includes(title)));
       assert.equal(await p.evaluate(() => document.body.scrollWidth), width);
       await p.close();
     });
@@ -2852,7 +2857,7 @@ test("MergeWise browser checks", async (t) => {
           width <= 760 ? ["A", "DIV", "NAV"] : ["A", "NAV", "DIV"],
         );
         assert.ok(layout.nav.scrollWidth <= layout.nav.clientWidth + 1);
-        assert.ok(layout.nav.buttons.length >= 5);
+        assert.deepEqual(layout.nav.buttons.map(b => b.id), ["discover", "saved", "quickWins", "swoc"]);
         for (const button of layout.nav.buttons) {
           assert.ok(button.left >= -1 && button.right <= width + 1);
           assert.ok(button.height >= 40);
@@ -5567,4 +5572,80 @@ test("explanations avoid unsupported all-types and unverified claim matches", ()
     insights.sections.find((x) => x.key === "merge").value,
     "24 hours",
   );
+});
+
+test("guest app authentication is scoped to public searches and repository metadata", async () => {
+  const headers = [];
+  const client = githubClient(async (_, options) => {
+    headers.push(options.headers.Authorization);
+    return Response.json({});
+  }, Date.now, "Basic fixture");
+  for (const path of ["search/issues?q=test", "repos/a/b", "user", "repos/a/b/issues/1"])
+    await client(path, {});
+  await client("repos/a/b", {token:"user",user:{id:42}});
+  assert.deepEqual(headers, ["Basic fixture","Basic fixture",undefined,undefined,"Bearer user"]);
+});
+
+test("public reads share rate limits across four concurrent lanes", async () => {
+  let calls = 0;
+  const client = githubClient(async () => {
+    calls++;
+    await new Promise(resolve => setImmediate(resolve));
+    return Response.json({}, { status: 429, headers: {"retry-after":"30"} });
+  }, Date.now, "Basic fixture");
+  const results = await Promise.allSettled(Array.from({length:20}, (_, i) =>
+    client("repos/org/r" + i, {})));
+  assert.equal(calls, 4);
+  assert.ok(results.every(r => r.reason instanceof RateLimit));
+});
+
+import {previewItems} from "./preview.mjs";
+test("preview intersects text, skills, labels and availability without changing shared issues",()=>{
+  const row={title:"Fix parsing",body:"Django parser",repo_language:"Python",assigned:0,labels:["Bug"],date:new Date().toISOString()};
+  const p=new URLSearchParams("q=fix+parser&tech=Python&free=1&type=Bug");
+  assert.deepEqual(previewItems([row,{...row,assigned:1}],p,["Python"]),[{...row,matches:["Python"]}]);
+  assert.equal(row.matches,undefined);
+  for(const key of ["tech","q","type","first"]) {
+    const other=new URLSearchParams(p);
+    other.set(key,key==="type"?"Feature":"missing");
+    assert.equal(previewItems([row],other,["Python"]).length,0);
+  }
+});
+
+import {publicCache as boundedPublicCache} from "./public-cache.mjs";
+test("cache saturation is retryable overload rather than a bad gateway",async()=>{
+  const cache=boundedPublicCache({maxEntries:1});
+  let finish;
+  const first=cache("one",()=>new Promise(resolve=>finish=resolve));
+  await assert.rejects(cache("two",()=>[]),e=>e.localStatus===503&&e.retryAt>Date.now());
+  finish([]);
+  await first;
+});
+
+test("public index has bounded public rows, star eligibility and stable pagination",async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const snapshot=JSON.parse(await readFile('data/issue-index.json'));
+ assert.ok(snapshot.repos.length>190);
+ const rows=snapshot.repos.filter(r=>r.stars>=1000).flatMap(r=>r.items);
+ const p=new URLSearchParams();
+ const first=previewItems(rows,p,[],Date.now(),20,0);
+ const second=previewItems(rows,p,[],Date.now(),20,20);
+ assert.equal(first.length,20);assert.equal(second.length,20);
+ assert.ok(!first.some(i=>second.some(j=>i.url===j.url)));
+ p.set('free','1');p.set('type','Bug');
+ assert.ok(previewItems(rows,p,[],Date.now(),100).every(i=>i.assigned===0&&i.labels.some(l=>l.toLowerCase()==='bug')));
+ assert.ok(rows.every(i=>i.body.length<=1500&&i.url.startsWith('https://github.com/')));
+});
+
+import {restoreIssueIndex,saveIssueRepository} from './issue-index-store.mjs';
+test('persistent index restores refreshed rows after restart and retains newer bundled data',async()=>{
+ const values=new Map();let writes=0;
+ const db={collection:()=>({get:async()=>({docs:[...values.values()].map(row=>({data:()=>row}))}),doc:key=>({set:async row=>{writes++;values.set(key,structuredClone(row));}})})};
+ const snapshot={updatedAt:1,repos:[{repo:'a/b',items:[],stars:1000}],failed:[]};
+ await restoreIssueIndex(db,snapshot);assert.equal(writes,1);
+ await saveIssueRepository(db,{repo:'a/b',items:[{title:'new'}],stars:1100,updatedAt:2});
+ const restored=await restoreIssueIndex(db,snapshot);
+ assert.equal(restored.repos[0].items[0].title,'new');assert.equal(writes,2);
+ const latest=await restoreIssueIndex(db,{...snapshot,updatedAt:3});assert.equal(latest.repos[0].items.length,0);
+ await assert.rejects(saveIssueRepository(db,{repo:'x/y',body:'x'.repeat(800001)}),/budget/);
 });

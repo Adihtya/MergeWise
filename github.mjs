@@ -6,7 +6,7 @@ export class RateLimit extends Error {
 }
 
 // A primary limit applies to one resource. Secondary limits pause the account.
-export function githubClient(fetcher = fetch, now = Date.now) {
+export function githubClient(fetcher = fetch, now = Date.now, publicAuth) {
   const accounts = new Map();
   const cleanup = setInterval(() => {
     for (const [id, a] of accounts)
@@ -41,13 +41,15 @@ export function githubClient(fetcher = fetch, now = Date.now) {
         lastFailure: 0,
         delay: 0,
         pending: 0,
-        queue: Promise.resolve(),
+        queues: Array.from({length: publicAuth ? 4 : 1}, () => Promise.resolve()),
+        cursor: 0,
       });
     const a = accounts.get(id);
-    // Serialize each account's requests so a limit stops queued fan-out.
-    const previous = a.queue;
+    // Public app reads share cooldowns across four lanes. User requests stay serial.
+    const lane = a.cursor++ % a.queues.length;
+    const previous = a.queues[lane];
     let release;
-    a.queue = new Promise((resolve) => {
+    a.queues[lane] = new Promise((resolve) => {
       release = resolve;
     });
     a.pending++;
@@ -61,7 +63,9 @@ export function githubClient(fetcher = fetch, now = Date.now) {
         headers: {
           ...(query ? { "Content-Type": "application/json" } : {}),
           "User-Agent": "MergeWise",
-          ...(s.token ? { Authorization: "Bearer " + s.token } : {}),
+          ...(s.token ? { Authorization: "Bearer " + s.token } :
+            publicAuth && /^(search\/issues\?|repos\/[\w.-]+\/[\w.-]+$)/.test(path)
+              ? { Authorization: publicAuth } : {}),
         },
         signal,
       });

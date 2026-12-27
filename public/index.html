@@ -6,7 +6,10 @@
     <title>MergeWise · Discover open issues</title>
     <link rel="stylesheet" href="/style.css" />
     <script defer src="/icons.js"></script>
-    <script defer src="/markdown.js"></script>
+    <link rel="modulepreload" href="/network.mjs" />
+    <link rel="modulepreload" href="/config.js" />
+    <link rel="modulepreload" href="/searches.mjs" />
+    <link rel="modulepreload" href="/explanations.mjs" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -26,14 +29,8 @@
         <nav class="row" aria-label="Primary navigation">
           <button id="discover" class="active" aria-current="page">
             <i data-lucide="compass"></i>Discover</button
-          ><button id="forYou" hidden>
-            <i data-lucide="sparkles"></i>For You</button
           ><button id="saved">
             <i data-lucide="bookmark"></i>Saved <small id="count">0</small>
-          </button>
-          <button id="searches">
-            <i data-lucide="list-filter"></i>Searches
-            <small id="searchCount">0</small>
           </button>
           <button id="quickWins"><i data-lucide="zap"></i>Quick Wins</button>
           <button id="swoc"><i data-lucide="snowflake"></i>SWOC</button>
@@ -214,6 +211,7 @@
             <button class="link" id="retryRepos">Retry unavailable</button>
           </div>
           <div id="list" aria-live="polite" aria-busy="false"></div>
+          <p class="hint" role="status" id="coverage" hidden></p>
           <button id="more" hidden>Load more</button>
         </section>
       </div>
@@ -253,6 +251,11 @@
         </div>
       </section>
     </main>
+    <footer class="wrap secondary-tools" aria-label="More tools">
+      <span>More tools</span>
+      <button id="forYou" hidden><i data-lucide="sparkles"></i>For You</button>
+      <button id="searches"><i data-lucide="list-filter"></i>Searches <small id="searchCount">0</small></button>
+    </footer>
     <dialog>
       <button id="close" aria-label="Close"><i data-lucide="x"></i></button>
       <div id="detail"></div>
