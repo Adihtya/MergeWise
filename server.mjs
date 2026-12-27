@@ -138,6 +138,16 @@ function issue(i) {
 let issueIndex;
 try { issueIndex=JSON.parse(await readFile(new URL("./data/issue-index.json",import.meta.url),"utf8")); }
 catch { issueIndex={updatedAt:0,repos:[],failed:[]}; }
+let indexDb;
+if(process.env.MERGEWISE_STORAGE === "firestore") {
+  const {getFirestore}=await import("firebase-admin/firestore");
+  const {restoreIssueIndex}=await import("./issue-index-store.mjs");
+  indexDb=getFirestore();
+  try {issueIndex=await restoreIssueIndex(indexDb,issueIndex);}
+  catch {console.error("Persistent public index unavailable; bundled snapshot remains available");}
+}
+const {saveIssueRepository}=await import("./issue-index-store.mjs");
+let indexRows;
 let indexCursor=0,indexRefreshing=false;
 setInterval(async()=>{
   if(!process.env.RENDER || indexRefreshing || !issueIndex.repos.length)return;
@@ -148,17 +158,27 @@ setInterval(async()=>{
     const meta=await fetch("https://api.github.com/repos/"+old.repo,{headers,signal:AbortSignal.timeout(10000)});
     if(!meta.ok)return;
     const repository=await meta.json();
-    if(repository.private || repository.archived){issueIndex.repos[slot]={...old,items:[],stars:0};return;}
+    if(repository.private || repository.archived){
+      const next={...old,items:[],stars:0,updatedAt:Date.now()};
+      if(indexDb)await saveIssueRepository(indexDb,next);
+      issueIndex.repos[slot]=next;indexRows=undefined;return;
+    }
     const response=await fetch("https://api.github.com/repos/"+old.repo+"/issues?state=open&sort=updated&per_page=50",{headers,signal:AbortSignal.timeout(10000)});
     if(!response.ok)return;
     const items=(await response.json()).filter(i=>!i.pull_request).map(i=>({...issue(i),body:(i.body||"").slice(0,1500),updated:i.updated_at,repo_language:repository.language}));
-    issueIndex.repos[slot]={...old,stars:repository.stargazers_count,language:repository.language,items};
+    const next={...old,stars:repository.stargazers_count,language:repository.language,items,updatedAt:Date.now()};
+    if(indexDb)await saveIssueRepository(indexDb,next);
+    issueIndex.repos[slot]=next;indexRows=undefined;
   }catch {}finally {indexRefreshing=false;}
 },30000).unref();
 async function indexedFeed(p,winter) {
   const page=Math.min(1000,Math.max(1,Number(p.get("page"))||1));
-  const rows=issueIndex.repos.filter(r=>winter ? r.swoc && swocRepos.has(r.repo) : r.stars>=1000)
-    .filter(r=>!p.has("repo")||r.repo===p.get("repo")).flatMap(r=>r.items);
+  indexRows ??= {
+    discover:issueIndex.repos.filter(r=>r.stars>=1000).flatMap(r=>r.items),
+    swoc:issueIndex.repos.filter(r=>r.swoc&&swocRepos.has(r.repo)).flatMap(r=>r.items),
+  };
+  let rows=indexRows[winter?"swoc":"discover"];
+  if(p.has("repo"))rows=rows.filter(i=>i.repo===p.get("repo"));
   const query=new URLSearchParams(p);
   if(p.get("mode")==="uncommented")query.set("free","1");
   const filtered=p.get("mode")==="uncommented"?rows.filter(i=>i.comments===0):rows;

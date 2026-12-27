@@ -5636,3 +5636,16 @@ test("public index has bounded public rows, star eligibility and stable paginati
  assert.ok(previewItems(rows,p,[],Date.now(),100).every(i=>i.assigned===0&&i.labels.some(l=>l.toLowerCase()==='bug')));
  assert.ok(rows.every(i=>i.body.length<=1500&&i.url.startsWith('https://github.com/')));
 });
+
+import {restoreIssueIndex,saveIssueRepository} from './issue-index-store.mjs';
+test('persistent index restores refreshed rows after restart and retains newer bundled data',async()=>{
+ const values=new Map();let writes=0;
+ const db={collection:()=>({get:async()=>({docs:[...values.values()].map(row=>({data:()=>row}))}),doc:key=>({set:async row=>{writes++;values.set(key,structuredClone(row));}})})};
+ const snapshot={updatedAt:1,repos:[{repo:'a/b',items:[],stars:1000}],failed:[]};
+ await restoreIssueIndex(db,snapshot);assert.equal(writes,1);
+ await saveIssueRepository(db,{repo:'a/b',items:[{title:'new'}],stars:1100,updatedAt:2});
+ const restored=await restoreIssueIndex(db,snapshot);
+ assert.equal(restored.repos[0].items[0].title,'new');assert.equal(writes,2);
+ const latest=await restoreIssueIndex(db,{...snapshot,updatedAt:3});assert.equal(latest.repos[0].items.length,0);
+ await assert.rejects(saveIssueRepository(db,{repo:'x/y',body:'x'.repeat(800001)}),/budget/);
+});

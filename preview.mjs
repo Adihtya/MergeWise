@@ -19,9 +19,9 @@ export function previewItems(pool, p, languages, now = Date.now(), limit = 8, of
     if (!words.every(w=>text.includes(w))) continue;
     const matches = skills.filter(t=>languages.includes(t) ? item.repo_language===t : text.includes(t.toLowerCase()));
     if (skills.length && !matches.length) continue;
-    found.push({...item,matches});
+    found.push(item);
   }
   const sort = p.get("sort");
   const field = sort==="Updated"?"updated":"date";
-  return found.sort((a,b)=>sort==="Discussion"?a.comments-b.comments:Date.parse(b[field])-Date.parse(a[field])).slice(offset,offset+limit);
+  return found.sort((a,b)=>sort==="Discussion"?a.comments-b.comments:Date.parse(b[field])-Date.parse(a[field])).slice(offset,offset+limit).map(item=>({...item,matches:skills.filter(t=>languages.includes(t)?item.repo_language===t:searchable(item).includes(t.toLowerCase()))}));
 }
