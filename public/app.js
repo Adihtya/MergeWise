@@ -1,3 +1,4 @@
+import {normalizeActivity,updateActivity,personalizeIssues,contributionStates} from "/activity.mjs";
 import { request as apiRequest, finishLogin, startLogin, clearSession } from "/network.mjs";
 import {
   rankPersonalIssues,
@@ -389,6 +390,7 @@ function normalizeStoredProfile(raw, issues = []) {
       issues.push("Saved browser data was damaged and was ignored.");
     return out;
   }
+  out.activity=normalizeActivity(raw.activity);
   if (Array.isArray(raw.tech))
     out.tech = raw.tech.filter((item) => typeof item === "string").slice(0, 5);
   else if (raw.tech !== undefined)
@@ -487,7 +489,9 @@ async function refreshAccount() {
       (nextRevision !== profile.searchesRevision ||
         searchSignature(profile.searches) !==
           searchSignature(normalizedNext.searches));
-    if (!changed && !bookmarks && !searches) return;
+    const activityChanged=JSON.stringify(normalizeActivity(next.activity))!==JSON.stringify(normalizeActivity(profile.activity));
+    if (!changed && !bookmarks && !searches && !activityChanged) return;
+    profile.activity=normalizeActivity(next.activity);
     if (searches) applyRemoteSearches(next, true);
     profile.saved = nextSaved;
     profile.developer = next.developer;
@@ -1340,6 +1344,49 @@ el("retryRepos").onclick = () => {
   render();
 };
 
+const statusLabels={"":"Not tracking",interested:"Interested",working:"Working on it",submitted:"PR submitted"};
+function activityControls(i,marked) {
+  const row=normalizeActivity(profile.activity)[i.url]||{};
+  return `<details class="issue-actions"><summary>Personalize${marked?" & track":""}</summary>
+    <div class="feedback-actions" aria-label="Feedback for ${esc(i.title)}">
+      <button data-action="feedback" data-value="dismissed" aria-pressed="${row.feedback==='dismissed'}">Not interested</button>
+      <button data-action="feedback" data-value="seen" aria-pressed="${row.feedback==='seen'}">Already seen</button>
+      <button data-action="feedback" data-value="similar" aria-pressed="${row.feedback==='similar'}">More like this</button>
+    </div><p class="hint">Feedback shapes For You. More like this prioritizes this repository.</p>
+    ${marked?`<label>Contribution status <select data-track="status" aria-label="Contribution status for ${esc(i.title)}">${contributionStates.map(value=>`<option value="${value}" ${row.status===value?'selected':''}>${statusLabels[value]}</option>`).join('')}</select></label>
+    <label>Pull request link <input data-pr-url type="url" maxlength="250" placeholder="https://github.com/owner/repo/pull/123" value="${esc(row.prUrl||'')}" aria-label="Pull request link for ${esc(i.title)}"></label><button data-action="pr-link">Save PR link</button>`:'<p class="hint">Bookmark this issue to track your contribution.</p>'}</details>`;
+}
+async function recordActivity(i,field,value) {
+  const owner=me.user?.id, before=profile.activity;
+  const previous=normalizeActivity(profile.activity)[i.url]||{feedback:'',status:'',prUrl:'',updatedAt:''};
+  const change={action:'activity',url:i.url,field,value,previous};
+  try {
+    const updated=updateActivity(profile.activity,change);
+    if(owner) {
+      const result=await write(change);
+      if(owner!==me.user?.id)return false;
+      profile.activity=normalizeActivity(result.activity);
+    }else {
+      profile.activity=updated;
+      if(!cacheProfile()){profile.activity=before;return false;}
+    }
+    cacheProfile();render();notify('Preferences saved.');return true;
+  }catch(error){notify(error.message);return false;}
+}
+el('list').addEventListener('change',async event=>{
+  if(!event.target.matches('[data-track]'))return;
+  const item=(current==='saved'?profile.saved:items)[event.target.closest('article').dataset.index];
+  event.target.disabled=true;
+  if(!await recordActivity(item,'status',event.target.value))render();
+});
+el('feedbackManager').onclick=()=>{
+  const records=Object.entries(normalizeActivity(profile.activity)).filter(([,row])=>row.feedback);
+  popup('<h2>Recommendation feedback</h2><p>Clear feedback to include an issue again in For You. Contribution status is preserved.</p>'+ (records.map(([url,row])=>`<div class="feedback-record"><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url.replace('https://github.com/',''))}</a><p>${esc({dismissed:'Not interested',seen:'Already seen',similar:'More like this'}[row.feedback])}</p><button data-clear-feedback="${esc(url)}">Clear feedback</button></div>`).join('')||'<p>No recommendation feedback yet.</p>'));
+  for(const button of el('detail').querySelectorAll('[data-clear-feedback]'))button.onclick=async()=>{
+    button.disabled=true;
+    if(await recordActivity({url:button.dataset.clearFeedback},'feedback',''))el('feedbackManager').onclick();else button.disabled=false;
+  };
+};
 function render() {
   if (current === "searches") return;
   el("count").textContent = profile.saved.length;
@@ -1350,8 +1397,9 @@ function render() {
   checkLinks(low ? data.filter((i) => i.assigned === 0) : data);
   const empty = low && data.length ? competitionSummary(data) : null;
   el("list").innerHTML =
-    data
-      .map((i, k) => {
+    (current === "forYou" ? personalizeIssues(data,profile.activity) : data)
+      .map((i) => {
+        const k=data.indexOf(i);
         if (low && competition(i) !== "clear") return "";
         if (speed && !speed.matches.has(i.repo)) return "";
         const marked = profile.saved.some((j) => j.url === i.url);
@@ -1370,6 +1418,8 @@ function render() {
         return `<article data-index="${k}"><div class="repo row"><img alt="" loading="lazy" decoding="async" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} &nbsp; #${i.number}</span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}: ${issueLabel}">${icon("bookmark")}</button></div>
  <button class="title" data-action="preview">${esc(i.title)}</button>${reason}${speed ? `<div class="reason">Medians · ${speed.matches.get(i.repo)}</div>` : ""}${explanationBtn}<div class="tags">${me.user ? `<span class="pullBadge" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i))}</span>` : ""}${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
  <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics" aria-label="Repository insights for ${esc(i.repo)} (issue #${i.number})">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.repo)} issue #${i.number} on GitHub (opens in a new tab)">GitHub ${icon("arrow-up-right")}</a></div>
+ ${i.searchReasons?.length ? `<p class="reason">${esc(i.searchReasons.join(" · "))}</p>` : ""}
+ ${activityControls(i,marked)}
  <p class="hint">${i.indexCheckedAt ? "Last checked " + esc(new Date(i.indexCheckedAt).toLocaleString()) : "Availability not checked yet"}</p><div class="explanation-section" hidden></div></article>`;
       })
       .join("") ||
@@ -1928,12 +1978,25 @@ async function showDetails(i) {
     <section class="reader" tabindex="0" aria-labelledby="issueTitle"><h2 id="issueTitle">${esc(i.title).replace(/`([^`]+)`/g, "<code>$1</code>")}</h2>
     <div class="pullDetail" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i), true)}</div>
     ${i.indexCheckedAt ? '<p id="liveAvailability" role="status">Checking current availability…</p>' : ""}
+    <details id="repositoryGuide" class="repository-guide"><summary>Contribution guide & setup</summary><div id="guideContent">Open to load repository guidance.</div></details>
     <div class="markdown">${md.render(i.body || "No description provided.")}</div>
     ${i.body?.length >= 6000 ? "<p>Preview limited to 6,000 characters. Continue on GitHub.</p>" : ""}</section>
     <footer><button class="link" data-action="metrics" aria-label="Repository insights for ${esc(i.repo)}">${icon("activity")}Insights</button><a class="primary" href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.repo)} issue #${i.number} on GitHub (opens in a new tab)">Open on GitHub ${icon("arrow-up-right")}</a></footer>`,
     true,
   );
   previewIssue = i;
+  const guide=el('repositoryGuide'),guideContent=el('guideContent'),guideVersion=dialogVersion;
+  if(guide) guide.addEventListener('toggle',async()=>{
+    if(!guide.open||guide.dataset.loaded)return;
+    guide.dataset.loaded='pending';guideContent.textContent='Loading repository guidance…';
+    try {
+      const data=await api('repository-guide?'+new URLSearchParams({repo:i.repo}));
+      if(!guide.isConnected||guideVersion!==dialogVersion)return;
+      const link=(url,label)=>url?`<a href="${esc(url)}" target="_blank" rel="noopener">${label}</a>`:'';
+      guideContent.innerHTML=`<div class="guide-links">${link(data.readme,'README')}${link(data.contributing,'Contributing guidelines')}${link(data.codeOfConduct,'Code of conduct')}${link(data.homepage,'Repository homepage')}</div>${data.setup?`<pre class="setup-excerpt">${esc(data.setup)}</pre><p class="hint">Excerpt from the repository README. Review the full instructions before running commands.</p>`:'<p>No setup section detected. Check the repository README for instructions.</p>'}${!data.contributing?'<p class="hint">No contribution guidelines found by GitHub.</p>':''}`;
+      guide.dataset.loaded='done';
+    }catch(error){if(guide.isConnected){guideContent.textContent='Guidance unavailable. Close and reopen to retry. '+error.message;delete guide.dataset.loaded;}}
+  });
   const availability=el("liveAvailability"), captured=dialogVersion;
   if(availability) void api("availability?"+new URLSearchParams({ref:issueRef(i)})).then(status=>{
     if(!availability.isConnected||captured!==dialogVersion)return;
@@ -1962,6 +2025,14 @@ el("list").onclick = async (e) => {
   const i = (current === "saved" ? profile.saved : items)[
     e.target.closest("article").dataset.index
   ];
+  if(action==='feedback'||action==='pr-link') {
+    const button=e.target.closest('button');button.disabled=true;
+    const value=action==='feedback'?button.dataset.value:e.target.closest('article').querySelector('[data-pr-url]').value.trim();
+    const row=normalizeActivity(profile.activity)[i.url];
+    await recordActivity(i,action==='feedback'?'feedback':'prUrl',action==='feedback'&&row?.feedback===value?'':value);
+    if(button.isConnected)button.disabled=false;
+    return;
+  }
   if (action === "save") {
     const idx = profile.saved.findIndex((j) => j.url === i.url);
     if (me.user) {

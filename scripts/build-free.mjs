@@ -24,7 +24,7 @@ for (const file of [
   "network.mjs",
 ])
   await copyFile("public/" + file, output + "/" + file);
-for (const file of ["explanations.mjs", "searches.mjs"])
+for (const file of ["explanations.mjs", "searches.mjs", "activity.mjs"])
   await copyFile(file, output + "/" + file);
 await copyFile(
   "public/icons.js",

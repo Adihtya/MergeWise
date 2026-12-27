@@ -1,3 +1,4 @@
+import {normalizeActivity,updateActivity} from "./activity.mjs";
 import {collectBalancedIssues} from "./balanced-issues.mjs";
 import {previewItems} from "./preview.mjs";
 import { publicCache } from "./public-cache.mjs";
@@ -523,6 +524,7 @@ const files = {
     "text/javascript",
   ],
   "/explanations.mjs": ["explanations.mjs", "text/javascript"],
+  "/activity.mjs": ["activity.mjs", "text/javascript"],
   "/searches.mjs": ["searches.mjs", "text/javascript"],
   "/config.js": ["public/config.js", "text/javascript"],
   "/network.mjs": ["public/network.mjs", "text/javascript"],
@@ -779,6 +781,11 @@ export async function handler(req, res) {
               "A saved search with this name already exists.",
               "duplicate-search-name",
             );
+          if(change.action === "activity") {
+            try {profile.activity=updateActivity(profile.activity,change);}
+            catch(error){return fail(error.localStatus||400,error.message);}
+            return {activity:profile.activity};
+          }
           if (change.action === "bookmark") {
             const { url, issue } = change;
             if (typeof url !== "string" || (issue && issue.url !== url))
@@ -887,6 +894,18 @@ export async function handler(req, res) {
         user: s.user,
         profile: s.user ? await store.readProfile(s.user.id) : null,
       });
+    if(path === "/repository-guide") {
+      const repo=p.get("repo");
+      if(!/^[\w-]+\/[\w.-]+$/.test(repo||"")||repo.includes("..")){res.statusCode=400;return send({error:"Invalid repository"});}
+      return send(await cached((s.user?.id||0)+"/guide/"+repo,1800000,async()=>{
+        const get=async path=>{try{return await requestGitHub(path,s);}catch(error){if(error.status===404)return null;throw error;}};
+        const [meta,community,readme]=await Promise.all([get("repos/"+repo),get("repos/"+repo+"/community/profile"),get("repos/"+repo+"/readme")]);
+        const safe=url=>{try {const u=new URL(url);return u.protocol==="https:"&&["github.com","raw.githubusercontent.com"].includes(u.hostname)?u.href:null;}catch{return null;}};
+        const setup=readme?.encoding==="base64" ? Buffer.from(readme.content||"","base64").toString("utf8").slice(0,20000) : "";
+        const section=setup.match(/(?:^|\n)#{1,3}[^\n]*(?:install|getting started|development|setup)[^\n]*\n([\s\S]*?)(?=\n#{1,3} |$)/i);
+        return {repo,readme:safe(readme?.html_url),contributing:safe(community?.files?.contributing?.html_url),codeOfConduct:safe(community?.files?.code_of_conduct?.html_url),homepage:safe(meta?.homepage),setup:section?section[0].slice(0,4000):null};
+      }));
+    }
     if(path === "/availability") {
       const ref=p.get("ref");
       if(!validIssue(ref)||ref.includes("..")){res.statusCode=400;return send({error:"Invalid issue reference"});}

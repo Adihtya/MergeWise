@@ -128,3 +128,11 @@ Found a bug or have an idea? [Open an issue](https://github.com/Adihtya/MergeWis
   <strong>Less searching. More contributing.</strong><br />
   <a href="https://mergewise-307c7.web.app/">Find your next issue with MergeWise →</a>
 </p>
+
+### Recommendation feedback and contribution tracking
+
+Expand **Personalize** on an issue to select **Not interested**, **Already seen** or **More like this**. Hidden/seen issues are excluded from For You, and More like this prioritizes issues from the same repository within loaded recommendations. Clear feedback under **More tools → Recommendation feedback**. Feedback does not reserve issues or change search filters.
+
+Bookmark an issue to track **Interested**, **Working on it** or **PR submitted**, with an optional GitHub PR URL. These are self-reported states. Guests save this data in their browser. Signed-in accounts sync per-issue records, preserving bookmarks, saved searches and developer defaults. Stale updates are rejected. Up to 500 issue records are retained per account/browser.
+
+Search understands a small explicit synonym dictionary, including frontend, React and documentation, using whole-word matches. Matching reasons appear on cards. Default keyword search prioritizes title matches, while explicit update/comment sorting remains available. Issue details now offer a lazily loaded **Contribution guide & setup** section with repository README, contributing guidelines, code of conduct and an escaped setup excerpt where detectable. Instructions are displayed for review and never executed by MergeWise. Mobile controls have larger touch targets and visible keyboard focus.

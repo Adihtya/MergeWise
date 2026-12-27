@@ -226,6 +226,33 @@ test("MergeWise browser checks", async (t) => {
   ]);
   const b = await chromium.launch();
   t.after(() => b.close());
+  for(const width of [390,1280]) await t.test('feedback, tracking and repository guidance '+width,async()=>{
+    const context=await b.newContext({viewport:{width,height:850}});const p=await context.newPage();p.setDefaultTimeout(5000);
+    const issue={repo:'org/project',number:1,title:'React keyboard navigation',body:'React example',url:'https://github.com/org/project/issues/1',labels:['bug'],matches:['React'],date:'2026-12-27T00:00:00Z',assigned:0,comments:0,indexCheckedAt:Date.now()};
+    let data={tech:['React'],saved:[issue],activity:{},prefs:{type:'All types',age:'0',sort:'Newest'},developer:{tech:['React'],type:'All types',age:'0',sort:'Newest'}};
+    await p.route('https://avatars.githubusercontent.com/**',r=>r.abort());
+    await p.route('**/me',r=>r.fulfill({json:{user:{id:88,login:'fixture'},profile:data}}));
+    await p.route('**/detect',r=>r.fulfill({json:['React']}));
+    await p.route('**/profile',r=>{const change=r.request().postDataJSON();if(change.action==='activity'){data.activity=updateActivity(data.activity,change);return r.fulfill({json:{activity:data.activity}});}return r.fulfill({json:{}});});
+    await p.route('**/search?*',r=>r.fulfill({json:{items:[issue,{...issue,number:2,title:'React second issue',url:'https://github.com/org/project/issues/2'}]}}));
+    await p.route('**/linked',r=>r.fulfill({json:[]}));
+    await p.route('**/availability?*',r=>r.fulfill({json:{state:'closed',assigned:1,checkedAt:Date.now(),linked:null}}));
+    await p.route('**/repository-guide?*',r=>r.fulfill({json:{readme:'https://github.com/org/project/blob/main/README.md',contributing:'https://github.com/org/project/blob/main/CONTRIBUTING.md',setup:'# Setup\nnpm ci\n<script>unsafe</script>'}}));
+    await p.goto(host);await p.locator('.title').first().click();await p.getByText(/Status changed.*Closed/).waitFor();
+    await p.locator('#repositoryGuide summary').click();await p.getByText('Contributing guidelines',{exact:true}).waitFor();
+    assert.match(await p.locator('.setup-excerpt').innerText(),/npm ci/);assert.equal(await p.locator('#guideContent script').count(),0);
+    await p.locator('#close').click();await p.locator('#list article').first().locator('.issue-actions summary').click();
+    await p.getByRole('button',{name:'Not interested',exact:true}).first().click();
+    await p.locator('#forYou').click();await p.getByText('React second issue',{exact:true}).waitFor();assert.equal(await p.locator('.title').count(),1);
+    await p.locator('#feedbackManager').click();await p.getByRole('button',{name:'Clear feedback',exact:true}).click();await p.getByText('No recommendation feedback yet.').waitFor();await p.locator('#close').click();assert.equal(await p.locator('.title').count(),2);
+    await p.locator('#saved').click();await p.locator('.issue-actions summary').click();await p.locator('[data-track]').selectOption('working');await p.locator('[data-track]').waitFor();
+    assert.equal(data.activity[issue.url].status,'working');assert.equal(data.saved.length,1);assert.deepEqual(data.developer.tech,['React']);
+    await p.locator('.issue-actions summary').click();await p.locator('[data-pr-url]').fill('https://github.com/org/project/pull/42');await p.getByRole('button',{name:'Save PR link',exact:true}).click();
+    assert.equal(data.activity[issue.url].prUrl,'https://github.com/org/project/pull/42');
+    await p.reload();await p.locator('#saved').click();await p.locator('.issue-actions summary').click();assert.equal(await p.locator('[data-track]').inputValue(),'working');
+    assert.equal(await p.evaluate(()=>document.body.scrollWidth),width);await context.close();
+  });
+
   for (const width of [390, 1280])
     await t.test("Discovery and bookmarks " + width, async () => {
       const p = await b.newPage({ viewport: { width, height: 850 } });
@@ -4247,6 +4274,15 @@ test("GitHub login, state validation, session and logout", async (t) => {
       assert.equal(finalProfile.searches.length, MAX_SAVED_SEARCHES - 1);
     },
   );
+  await t.test('activity API preserves bookmarks and defaults and rejects stale writes',async()=>{
+    const before=(await me()).profile;
+    const url='https://github.com/org/project/issues/123';
+    const change={action:'activity',account:-1,url,field:'feedback',value:'similar',previous:{feedback:'',status:'',prUrl:'',updatedAt:''}};
+    const send=change=>fetch(origin+'/profile',{method:'POST',headers:{origin,cookie:active,'Content-Type':'application/json'},body:JSON.stringify(change)});
+    const response=await send(change);assert.equal(response.status,200);assert.equal((await response.json()).activity[url].feedback,'similar');
+    assert.equal((await send(change)).status,409);
+    const after=(await me()).profile;assert.deepEqual(after.saved,before.saved);assert.deepEqual(after.developer,before.developer);assert.deepEqual(after.searches,before.searches);
+  });
   assert.equal(
     (
       await fetch(origin + "/logout", {
@@ -5603,7 +5639,7 @@ import {previewItems} from "./preview.mjs";
 test("preview intersects text, skills, labels and availability without changing shared issues",()=>{
   const row={title:"Fix parsing",body:"Django parser",repo_language:"Python",assigned:0,labels:["Bug"],date:new Date().toISOString()};
   const p=new URLSearchParams("q=fix+parser&tech=Python&free=1&type=Bug");
-  assert.deepEqual(previewItems([row,{...row,assigned:1}],p,["Python"]),[{...row,matches:["Python"]}]);
+  assert.deepEqual(previewItems([row,{...row,assigned:1}],p,["Python"]).map(({searchReasons,...item})=>item),[{...row,matches:["Python"]}]);
   assert.equal(row.matches,undefined);
   for(const key of ["tech","q","type","first"]) {
     const other=new URLSearchParams(p);
@@ -5669,4 +5705,28 @@ test('availability endpoint validates references and reports current issue state
  for(const ref of ['bad','org/repo#0','org/../repo#1'])assert.equal((await fetch(origin+'/availability?ref='+encodeURIComponent(ref))).status,400);
  const get=async()=> (await fetch(origin+'/availability?ref=org%2Frepo%231')).json();
  const current=await get();assert.equal(current.state,'closed');assert.equal(current.assigned,1);assert.equal(current.linked,null);assert.ok(current.checkedAt<=Date.now());assert.deepEqual(await get(),current);
+});
+
+import {searchMatch} from './relevance.mjs';
+import {normalizeActivity,updateActivity,personalizeIssues} from './activity.mjs';
+test('search expands relevant synonyms with whole-word boundaries and explanations',()=>{
+ assert.ok(searchMatch({title:'Fix React rendering',labels:[]},'frontend').reasons[0].includes('react'));
+ assert.ok(searchMatch({title:'Update README',labels:[]},'documentation'));
+ assert.equal(searchMatch({title:'Goose is golden',labels:[]},'go'),null);
+ assert.equal(searchMatch({title:'React styles',labels:[]},'react database'),null);
+ assert.ok(searchMatch({title:'React bug',labels:[]},'react').score>searchMatch({title:'Update page',body:'react',labels:[]},'react').score);
+});
+test('feedback and tracking preserve independent fields and reject conflicts and unsafe URLs',()=>{
+ const url='https://github.com/org/repo/issues/1';const empty={feedback:'',status:'',prUrl:'',updatedAt:''};
+ const one=updateActivity({}, {url,field:'feedback',value:'similar',previous:empty});
+ const two=updateActivity(one,{url,field:'status',value:'working',previous:one[url]});
+ assert.equal(two[url].feedback,'similar');assert.equal(two[url].status,'working');
+ assert.throws(()=>updateActivity(two,{url,field:'feedback',value:'seen',previous:empty}),/another session/);
+ assert.throws(()=>updateActivity(two,{url,field:'prUrl',value:'javascript:bad',previous:two[url]}),/pull request/);
+ assert.deepEqual(normalizeActivity({'javascript:x':{feedback:'similar'}}),{});
+ const rows=[{url:'https://github.com/other/repo/issues/1'},{url}];
+ assert.equal(personalizeIssues(rows,two)[0].url,url);
+ const hidden=updateActivity(two,{url,field:'feedback',value:'dismissed',previous:two[url]});
+ assert.equal(personalizeIssues(rows,hidden).length,1);assert.equal(rows.length,2);
+ const cleared=updateActivity(hidden,{url,field:'feedback',value:'',previous:hidden[url]});assert.equal(cleared[url].status,'working');
 });

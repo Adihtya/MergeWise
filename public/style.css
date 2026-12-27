@@ -1950,3 +1950,23 @@ form input:focus-visible {
 .secondary-tools { display:flex; flex-wrap:wrap; align-items:center; gap:12px; border-top:1px solid var(--line); padding-top:18px; padding-bottom:24px; margin-top:24px; font-size:13px; color:var(--muted); }
 .secondary-tools button { display:inline-flex; align-items:center; gap:6px; font-size:13px; }
 .secondary-tools .lucide { width:16px; height:16px; }
+
+.issue-actions { margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
+.issue-actions summary,.repository-guide summary { cursor:pointer; min-height:44px; display:list-item; padding:10px 0; color:var(--green); font-weight:600; }
+.feedback-actions,.guide-links { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; }
+.feedback-actions button,.issue-actions>button { padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--soft); min-height:44px; }
+.feedback-actions [aria-pressed="true"] { background:var(--mint); border-color:var(--green); }
+.issue-actions label { display:block; margin:12px 0; }
+.issue-actions input,.issue-actions select { display:block; max-width:100%; width:100%; min-height:44px; margin-top:6px; }
+.repository-guide { margin:16px 0; border-block:1px solid var(--line); }
+.guide-links a { padding:10px; border:1px solid var(--line); border-radius:8px; }
+.setup-excerpt { white-space:pre-wrap; overflow-wrap:anywhere; max-height:280px; overflow:auto; font-size:13px; }
+.feedback-record { border-top:1px solid var(--line); padding:12px 0; overflow-wrap:anywhere; }
+@media(max-width:760px) {
+  .feedback-actions { display:grid; grid-template-columns:1fr; }
+  .meta { gap:10px; }
+  .meta button,.meta a { min-height:44px; display:inline-flex; align-items:center; }
+  #filters { position:sticky; top:8px; z-index:3; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 14px; }
+  .title { overflow-wrap:anywhere; }
+}
+.issue-actions summary:focus-visible,.repository-guide summary:focus-visible { outline:2px solid var(--green); outline-offset:3px; border-radius:4px; }
