@@ -1,4 +1,9 @@
 // Search a bounded public sample without making a GitHub call per keyword.
+const indexedText = new WeakMap();
+function searchable(item) {
+  if (!indexedText.has(item)) indexedText.set(item,(item.title+" "+item.body).toLowerCase());
+  return indexedText.get(item);
+}
 export function previewItems(pool, p, languages, now = Date.now()) {
   const words = (p.get("q") || "").toLowerCase().trim().split(/\s+/).filter(Boolean);
   const skills = p.getAll("tech").slice(0,5);
@@ -10,7 +15,7 @@ export function previewItems(pool, p, languages, now = Date.now()) {
     if (age > 0 && Date.parse(item.date) < now-age*86400000) continue;
     const labels = item.labels.map(l=>l.toLowerCase());
     if (type && !labels.includes(type) || p.has("first") && !labels.includes("good first issue")) continue;
-    const text = (item.title+" "+item.body).toLowerCase();
+    const text = searchable(item);
     if (!words.every(w=>text.includes(w))) continue;
     const matches = skills.filter(t=>languages.includes(t) ? item.repo_language===t : text.includes(t.toLowerCase()));
     if (skills.length && !matches.length) continue;
@@ -18,5 +23,5 @@ export function previewItems(pool, p, languages, now = Date.now()) {
   }
   const sort = p.get("sort");
   const field = sort==="Updated"?"updated":"date";
-  return found.sort((a,b)=>sort==="Discussion"?a.comments-b.comments:Date.parse(b[field])-Date.parse(a[field])).slice(0,20);
+  return found.sort((a,b)=>sort==="Discussion"?a.comments-b.comments:Date.parse(b[field])-Date.parse(a[field])).slice(0,8);
 }

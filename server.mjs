@@ -135,7 +135,7 @@ function issue(i) {
     url: i.html_url,
   };
 }
-const previewPools = publicCache({maxEntries:2, fresh:180000, stale:900000});
+const previewPools = publicCache({maxEntries:2, fresh:180000, stale:900000, copyForReader: pool => pool});
 async function preview(p, winter) {
   const pool = await previewPools(winter ? "swoc" : "discover", async () => {
     const repos = winter ? [...swocRepos].slice(0,16) : [

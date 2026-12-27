@@ -6,6 +6,7 @@ export function publicCache({
   maxEntries = 128,
   concurrency = 4,
   maxQueue = 1024,
+  copyForReader = structuredClone,
 } = {}) {
   const entries = new Map();
   let active = 0;
@@ -59,13 +60,13 @@ export function publicCache({
       if (outdated && !entry.pending && now() >= entry.retry)
         void refresh(key, entry, load).catch(() => {});
       return {
-        value: structuredClone(entry.value),
+        value: copyForReader(entry.value),
         stale: outdated,
         updatedAt: entry.at,
       };
     }
     if (now() < entry.retry && !entry.pending) throw entry.error;
     const value = await (entry.pending || refresh(key, entry, load));
-    return { value: structuredClone(value), stale: false, updatedAt: entry.at };
+    return { value: copyForReader(value), stale: false, updatedAt: entry.at };
   };
 }
