@@ -69,6 +69,12 @@ async function github(path, s, ttl = 300000) {
 }
 const requestGitHub = githubClient();
 const sharedPublic = publicCache();
+// One serialized public landing page. Never store user-specific or partial responses.
+let swocLanding;
+function sendLanding(res, page) {
+  res.setHeader("Content-Type", "application/json");
+  res.end(page.body);
+}
 async function publicSearch(query, s) {
   // Only server-built public issue queries may enter this cache.
   if (!query.get("q").startsWith("is:public is:issue is:open archived:false"))
@@ -478,6 +484,14 @@ export async function handler(req, res) {
       res.setHeader("Content-Type", mime + "; charset=utf-8");
       return res.end(await readFile(file));
     }
+    const landing = req.method === "GET" && path === "/swoc/issues" &&
+      [...p].every(([key, value]) => (
+        (key === "page" && value === "1") || (key === "mode" && value === "latest") ||
+        (key === "sort" && value === "Newest") || (key === "type" && value === "All types") ||
+        (key === "age" && value === "0") || (key === "q" && !value)
+      ));
+    if (landing && swocLanding?.until > Date.now())
+      return sendLanding(res, swocLanding);
     const bearer = req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
     const sid = bearer || req.headers.cookie?.match(
       /(?:^|; )__session=([a-f0-9]{64})(?:;|$)/,
@@ -939,9 +953,17 @@ export async function handler(req, res) {
           if(result.t && !found.get(item.url).matches.includes(result.t)) found.get(item.url).matches.push(result.t);
         }
       }
-      return send({items:[...found.values()].sort((a,b)=>sort==="comments"?a.comments-b.comments:Date.parse(sort==="updated"?b.updated:b.date)-Date.parse(sort==="updated"?a.updated:a.date)),
+      const feed = {items:[...found.values()].sort((a,b)=>sort==="comments"?a.comments-b.comments:Date.parse(sort==="updated"?b.updated:b.date)-Date.parse(sort==="updated"?a.updated:a.date)),
         more:page<5000 && (offset+batchSize<tasks.length || results.some(r=>githubPage*perPage<Math.min(r.total_count,1000))),
-        stale:results.some(r=>r.stale),updatedAt:Math.min(...results.map(r=>r.updatedAt)),partial:results.some(r=>r.incomplete_results),...(limited?{retryAt:limited.until}: {})});
+        stale:results.some(r=>r.stale),updatedAt:Math.min(...results.map(r=>r.updatedAt)),partial:results.some(r=>r.incomplete_results),...(limited?{retryAt:limited.until}: {})};
+      if (landing && !limited && !feed.stale && !feed.partial && feed.items.length) {
+        swocLanding = {
+          body: Buffer.from(JSON.stringify(feed)),
+          until: Math.min(Date.now() + 60000, feed.updatedAt + 300000),
+        };
+        return sendLanding(res, swocLanding);
+      }
+      return send(feed);
     }
     if (path === "/search") return send(await search(p, s));
     if (

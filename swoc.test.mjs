@@ -22,6 +22,13 @@ test('official SWOC catalog, bounded issue queries and responsive navigation',as
  assert.equal(page.items[0].number,2);assert.equal(page.more,true);
  const feed=await (await fetch(origin+'/swoc/issues')).json();
  assert.equal(feed.items.length,2);
+ const warm=await fetch(origin+'/swoc/issues?page=1&sort=Newest');
+ assert.deepEqual(await warm.json(),feed);
+ assert.equal(warm.headers.get('cache-control'),'private, no-store');
+ assert.equal((await fetch(origin+'/swoc/issues?mode=low')).status,401);
+ assert.equal((await fetch(origin+'/swoc/issues?repo=not/listed')).status,400);
+ const second=await (await fetch(origin+'/swoc/issues?page=2')).json();
+ assert.notDeepEqual(second.items,feed.items);
  assert.ok(new Set(feed.items.map(i=>i.repo)).size>1);
  assert.ok(feed.items.every(i=>catalog.projects.some(p=>p.repo===i.repo)));
  const filtered=await (await fetch(origin+'/swoc/issues?'+new URLSearchParams([['q','filter-sentinel'],['tech','JavaScript'],['tech','React'],['free','1'],['first','1'],['type','Bug'],['age','7'],['sort','Updated']]))).json();
