@@ -2717,7 +2717,7 @@ test("MergeWise browser checks", async (t) => {
   await t.test(
     "mobile layout, focus visibility and responsive header controls",
     async () => {
-      for (const width of [320, 390, 1280]) {
+      for (const width of [320, 390, 820, 1024, 1280]) {
         const p = await b.newPage({ viewport: { width, height: 760 } });
         p.setDefaultTimeout(6000);
         const errors = [];
@@ -2962,6 +2962,15 @@ test("MergeWise browser checks", async (t) => {
           );
         }
 
+        if(width <= 760) {
+          const alignment=await p.evaluate(()=>{
+            const box=s=>document.querySelector(s).getBoundingClientRect();
+            return {filterY:box('#filters').y,sortY:box('#sort').y,
+              insightY:box('article .meta button').y,githubY:box('article .meta a').y};
+          });
+          assert.ok(Math.abs(alignment.filterY-alignment.sortY)<1);
+          assert.ok(Math.abs(alignment.insightY-alignment.githubY)<1);
+        }
         assert.equal(await p.getAttribute("#theme", "aria-label"), "Dark theme");
         assert.equal(await p.getAttribute("#theme", "aria-pressed"), "false");
         await p.click("#theme");

@@ -1644,6 +1644,7 @@ function view(tab, alreadySaved = false) {
   for (const x of ["aside", "#hero", "#sort", "#filters"])
     $(x).hidden = !["discover","swoc"].includes(tab);
   el("swocPanel").hidden = tab !== "swoc";
+  el("hero").classList.toggle("compact-search", tab === "swoc");
   el("gsocPanel").hidden = tab !== "gsoc";
   el("feedProfile").hidden = tab !== "forYou";
   if (tab === "forYou") showCriteria(profile.developer);
