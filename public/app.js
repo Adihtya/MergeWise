@@ -1394,7 +1394,12 @@ function render() {
         const personal = current === "forYou";
         const tags = [
           ...new Set(personal ? i.labels : [...i.matches, ...i.labels]),
-        ].slice(0, 5);
+        ];
+        const tagMarkup = t => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`;
+        const compactTags = tags.slice(0,3).map(tagMarkup).join('') + (tags.length>3 ? `<details class="label-overflow"><summary aria-label="Show ${tags.length-3} more ${tags.length===4?'label':'labels'} for ${esc(i.title)}">+${tags.length-3} ${tags.length===4?'label':'labels'}</summary><div class="tags">${tags.slice(3).map(tagMarkup).join('')}</div></details>` : '');
+        const checkedDate = i.indexCheckedAt ? new Date(i.indexCheckedAt) : null;
+        const checkedValid = checkedDate && Number.isFinite(checkedDate.getTime());
+        const freshness = checkedValid ? `<time datetime="${esc(checkedDate.toISOString())}" title="Last checked ${esc(checkedDate.toLocaleString())}" aria-label="Last checked ${esc(checkedDate.toLocaleString())}">Checked ${ago(checkedDate.toISOString())}</time>` : 'Availability not checked yet';
         const reason =
           personal && i.matches.length
             ? `<div class="reason">${icon("sparkles")} Matches ${esc(i.matches.join(" · "))}</div>`
@@ -1403,12 +1408,12 @@ function render() {
           ? `<button class="why-btn right" data-action="why" aria-label="Why this issue? ${esc(i.title)}" style="padding: 6px 10px; font-size: 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 7px; color: var(--ink);">${icon("information")} Why?</button>`
           : "";
         const issueLabel = `${esc(i.repo)} #${i.number} ${esc(i.title)}`;
-        return `<article data-index="${k}"><div class="repo row"><img alt="" loading="lazy" decoding="async" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} &nbsp; #${i.number}</span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}: ${issueLabel}">${icon("bookmark")}</button></div>
- <button class="title" data-action="preview">${esc(i.title)}</button>${reason}${speed ? `<div class="reason">Medians · ${speed.matches.get(i.repo)}</div>` : ""}${explanationBtn}<div class="tags">${me.user ? `<span class="pullBadge" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i))}</span>` : ""}${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
+        return `<article data-index="${k}"><div class="repo row"><img alt="" loading="lazy" decoding="async" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} <span class="issue-number">#${i.number}</span></span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}: ${issueLabel}">${icon("bookmark")}</button></div>
+ <button class="title" data-action="preview">${esc(i.title)}</button>${reason}${speed ? `<div class="reason">Medians · ${speed.matches.get(i.repo)}</div>` : ""}${explanationBtn}<div class="tags">${me.user ? `<span class="pullBadge" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i))}</span>` : ""}${compactTags}</div>
  <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics" aria-label="Repository insights for ${esc(i.repo)} (issue #${i.number})">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.repo)} issue #${i.number} on GitHub (opens in a new tab)">GitHub ${icon("arrow-up-right")}</a></div>
  ${i.searchReasons?.length ? `<p class="reason">${esc(i.searchReasons.join(" · "))}</p>` : ""}
  ${activityControls(i,marked)}
- <p class="hint">${i.indexCheckedAt ? "Last checked " + esc(new Date(i.indexCheckedAt).toLocaleString()) : "Availability not checked yet"}</p><div class="explanation-section" hidden></div></article>`;
+ <p class="hint freshness">${freshness}</p><div class="explanation-section" hidden></div></article>`;
       })
       .join("") ||
     `<div class="message">${speed ? (speed.waiting ? "Checking historical medians…" : "No issues meet all filters in the checked repositories.") : empty || (current === "saved" ? "Bookmark an issue to see it here." : current === "forYou" ? "No open issues match your profile. Try a wider date range or fewer preferences." : "No matches. Try fewer filters or a broader keyword.")}</div>`;

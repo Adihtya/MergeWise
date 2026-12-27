@@ -2138,3 +2138,37 @@ article > .hint { margin-top:10px; }
 }
 
 @media(max-width:760px) { article .meta > button.link,article .meta > a { min-height:44px; } }
+
+/* Scan-friendly issue hierarchy: title first, quiet context, compact labels. */
+#list article { padding:18px 22px 16px; margin-bottom:12px; box-shadow:0 2px 8px #172d2703; }
+#list .repo { font-size:12px; line-height:1.45; letter-spacing:0; gap:8px; }
+#list .repo img { width:20px; height:20px; }
+#list .repo .issue-number { display:inline-block; margin-inline-start:6px; font-variant-numeric:tabular-nums; }
+#list .title { display:block; width:100%; font-size:18px; font-weight:600; letter-spacing:-.25px; line-height:1.4; margin:6px 0 10px; min-height:0; }
+#list .tags { gap:5px 6px; align-items:center; }
+#list .tag { font-size:11px; font-weight:500; line-height:1.5; padding:3px 7px; }
+#list .reason { font-weight:400; color:var(--muted); margin:6px 0 8px; line-height:1.5; }
+#list .meta { margin-top:12px; padding-top:10px; font-size:12px; gap:12px; }
+#list .freshness { margin-top:6px; font-size:11px; line-height:1.5; color:var(--muted); font-variant-numeric:tabular-nums; }
+#list .freshness time { cursor:help; }
+.label-overflow { font-size:11px; max-width:100%; }
+.label-overflow summary { display:list-item; list-style:none; min-height:28px; padding:5px 8px; border-radius:6px; cursor:pointer; color:var(--muted); }
+.label-overflow summary::-webkit-details-marker { display:none; }
+.label-overflow summary:hover { background:var(--soft); color:var(--ink); }
+.label-overflow summary:focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+.label-overflow[open] { flex-basis:100%; padding-top:3px; }
+.label-overflow[open] > .tags { margin-top:5px; padding-bottom:3px; }
+#list .pullBadge { font-size:11px; }
+#list .pullBadge button { font-size:11px; }
+#list .why-btn { margin-bottom:8px; }
+#list .issue-actions { margin-top:8px; padding-top:4px; }
+#list .issue-actions summary { font-weight:500; }
+@media(max-width:760px) {
+  #list article { padding:15px 17px 13px; margin-bottom:12px; }
+  #list .repo { font-size:12px; }
+  #list .title { font-size:17px; line-height:1.45; margin:4px 0 10px; min-height:36px; }
+  #list .meta { gap:4px 8px; margin-top:12px; padding-top:10px; }
+  #list .meta > button.link,#list .meta > a { margin-top:4px; }
+  .label-overflow summary { min-height:36px; padding-block:9px; }
+  #list .freshness { font-size:11px; margin-top:6px; }
+}

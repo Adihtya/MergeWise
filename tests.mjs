@@ -252,7 +252,7 @@ test("MergeWise browser checks", async (t) => {
 
   for(const width of [390,1280]) await t.test('tracking and repository guidance without personalization controls '+width,async()=>{
     const context=await b.newContext({viewport:{width,height:850}});const p=await context.newPage();p.setDefaultTimeout(5000);
-    const issue={repo:'org/project',number:1,title:'React keyboard navigation',body:'React example',url:'https://github.com/org/project/issues/1',labels:['bug'],matches:['React'],date:'2026-12-27T00:00:00Z',assigned:0,comments:0,indexCheckedAt:Date.now()};
+    const issue={repo:'org/project',number:1,title:'React keyboard navigation',body:'React example',url:'https://github.com/org/project/issues/1',labels:['bug','good first issue','accessibility','keyboard','help wanted'],matches:['React'],date:'2026-12-27T00:00:00Z',assigned:0,comments:0,indexCheckedAt:Date.now()};
     let data={tech:['React'],saved:[issue],activity:{},prefs:{type:'All types',age:'0',sort:'Newest'},developer:{tech:['React'],type:'All types',age:'0',sort:'Newest'}};
     await p.route('https://avatars.githubusercontent.com/**',r=>r.abort());
     await p.route('**/me',r=>r.fulfill({json:{user:{id:88,login:'fixture'},profile:data}}));
@@ -262,7 +262,16 @@ test("MergeWise browser checks", async (t) => {
     await p.route('**/linked',r=>r.fulfill({json:[]}));
     await p.route('**/availability?*',r=>r.fulfill({json:{state:'closed',assigned:1,checkedAt:Date.now(),linked:null}}));
     await p.route('**/repository-guide?*',r=>r.fulfill({json:{readme:'https://github.com/org/project/blob/main/README.md',contributing:'https://github.com/org/project/blob/main/CONTRIBUTING.md',setup:'# Setup\nnpm ci\n<script>unsafe</script>'}}));
-    await p.goto(host);await p.locator('.title').first().click();await p.getByText(/Status changed.*Closed/).waitFor();
+    await p.goto(host);
+    const labelGroup=p.locator('#list article').first().locator('.label-overflow');
+    assert.equal(await labelGroup.locator('div.tags').isVisible(),false);
+    await labelGroup.locator('summary').click();
+    assert.match(await labelGroup.innerText(),/help wanted/);
+    assert.equal(await labelGroup.locator('div.tags').isVisible(),true);
+    await labelGroup.locator('summary').click();
+    assert.equal(await labelGroup.locator('div.tags').isVisible(),false);
+    assert.ok(await p.locator('#list article time[datetime]').first().getAttribute('title'));
+    await p.locator('.title').first().click();await p.getByText(/Status changed.*Closed/).waitFor();
     await p.locator('#repositoryGuide summary').click();await p.getByText('Contributing guidelines',{exact:true}).waitFor();
     assert.match(await p.locator('.setup-excerpt').innerText(),/npm ci/);assert.equal(await p.locator('#guideContent script').count(),0);
     await p.locator('#close').click();
