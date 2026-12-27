@@ -170,15 +170,24 @@ function renderCodeBlock(source, info) {
     <pre tabindex="0" aria-label="${esc(label)} code block"><code${language ? ` class="language-${esc(id)}"` : ""}>${esc(source)}</code></pre>
   </div>`;
 }
-const md = window.markdownit({ html: false, linkify: true });
-md.renderer.rules.image = (tokens, k) =>
-  esc(tokens[k].content || "Image on GitHub");
-md.renderer.rules.fence = (tokens, k) =>
-  renderCodeBlock(tokens[k].content, tokens[k].info);
-md.renderer.rules.code_block = (tokens, k) =>
-  renderCodeBlock(tokens[k].content, "");
-md.renderer.rules.table_open = () =>
-  '<table tabindex="0" aria-label="Issue description table">\n';
+let markdownReady;
+function loadMarkdown() {
+  return markdownReady ??= import("/markdown.js").then(() => {
+    const md = window.markdownit({ html: false, linkify: true });
+    md.renderer.rules.image = (tokens, k) =>
+      esc(tokens[k].content || "Image on GitHub");
+    md.renderer.rules.fence = (tokens, k) =>
+      renderCodeBlock(tokens[k].content, tokens[k].info);
+    md.renderer.rules.code_block = (tokens, k) =>
+      renderCodeBlock(tokens[k].content, "");
+    md.renderer.rules.table_open = () =>
+      '<table tabindex="0" aria-label="Issue description table">\n';
+    return md;
+  }).catch(error => {
+    markdownReady = undefined;
+    throw error;
+  });
+}
 let dialogVersion = 0,
   previewIssue = null,
   dialogIssue = null;
@@ -1439,16 +1448,13 @@ async function load(next = false, alreadySaved = false) {
     return;
   }
   if (current === "swoc" && !swocCatalog) {
-    el("list").innerHTML = '<div class="message">Loading SWoC projects…</div>';
-    try {
-      const catalog = await api("swoc");
+    void api("swoc").then(catalog => {
       if (n !== request) return;
       swocCatalog = catalog;
       el("swocSource").innerHTML = `${esc(catalog.season)} · ${catalog.projects.length} repositories · Snapshot ${esc(catalog.updatedAt.slice(0,10))}. <a href="https://www.swoc.in/projects" target="_blank" rel="noopener noreferrer">Official list</a>`;
-    } catch (e) {
-      if (n === request) {el("list").innerHTML = `<div class="message">${esc(e.message)} <button id="swocRetry">Retry</button></div>`; el("swocRetry").onclick=()=>load();}
-      return;
-    }
+    }).catch(e => {
+      if (n === request) notify("Project list unavailable. " + e.message);
+    });
   }
   const p = current === "forYou" ? feedParams(profile.developer) : params();
   if (current === "discover") {
@@ -1883,7 +1889,15 @@ async function openInsights(issue) {
     target.innerHTML = `<p class="insight-warning" role="alert">Could not load repository insights: ${esc(e.message)}</p>`;
   }
 }
-function showDetails(i) {
+async function showDetails(i) {
+  const version = ++dialogVersion;
+  let md;
+  try { md = await loadMarkdown(); }
+  catch {
+    if (version === dialogVersion) notify("Could not load the issue preview. Please retry.");
+    return;
+  }
+  if (version !== dialogVersion) return;
   checkLinks([i]);
   popup(
     `<div class="preview-head">${icon("circle-dot")} ${esc(i.repo)} #${i.number}</div>

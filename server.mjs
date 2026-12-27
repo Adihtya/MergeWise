@@ -68,8 +68,12 @@ async function github(path, s, ttl = 300000) {
   return cached((s.user?.id || 0) + path, ttl, () => requestGitHub(path, s));
 }
 const requestGitHub = githubClient();
+const guestGitHub = id && secret
+  ? githubClient(fetch, Date.now, "Basic " + Buffer.from(id + ":" + secret).toString("base64"))
+  : requestGitHub;
 const sharedPublic = publicCache();
 // One serialized public landing page. Never store user-specific or partial responses.
+const guestFeeds = new Map();
 let swocLanding;
 function sendLanding(res, page) {
   res.setHeader("Content-Type", "application/json");
@@ -81,7 +85,7 @@ async function publicSearch(query, s) {
     throw Error("Public search scope required");
   query.sort();
   const result = await sharedPublic("issues:" + query, async () => {
-    const response = await requestGitHub("search/issues?" + query, s);
+    const response = await (s.token ? requestGitHub : guestGitHub)("search/issues?" + query, s);
     return {total_count: response.total_count, incomplete_results: response.incomplete_results,
       items: response.items.filter(i => !i.pull_request).map(i => ({
         id:i.id, repository_url:i.repository_url, number:i.number, title:i.title,
@@ -227,7 +231,7 @@ async function search(p, s) {
     for (const repo of repositories) {
       try {
         const metadata = (await sharedPublic("public-repo:" + repo, async () => {
-          const row = await requestGitHub("repos/" + repo, s);
+          const row = await guestGitHub("repos/" + repo, s);
           if (row.private) throw Error("Public repository required");
           return {stargazers_count:row.stargazers_count, language:row.language};
         })).value;
@@ -965,7 +969,20 @@ export async function handler(req, res) {
       }
       return send(feed);
     }
-    if (path === "/search") return send(await search(p, s));
+    if (path === "/search") {
+      if (s.token || req.method !== "GET") return send(await search(p, s));
+      p.sort();
+      const key = p.toString();
+      const hit = guestFeeds.get(key);
+      if (hit?.until > Date.now()) return sendLanding(res, hit);
+      const feed = await search(p, s);
+      if (feed.partial || feed.retryAt || feed.stale || key.length > 1024) return send(feed);
+      const page = { body: Buffer.from(JSON.stringify(feed)),
+        until: Math.min(Date.now() + 60000, feed.updatedAt + 300000) };
+      if (guestFeeds.size >= 24) guestFeeds.delete(guestFeeds.keys().next().value);
+      guestFeeds.set(key, page);
+      return sendLanding(res, page);
+    }
     if (
       path === "/insights" &&
       /^[\w-]+\/[\w.-]+$/.test(p.get("repo")) &&

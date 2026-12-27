@@ -271,6 +271,7 @@ test("MergeWise browser checks", async (t) => {
       await p.click("#more");
       await p.waitForSelector("article:nth-child(2)");
       await p.click(".title");
+      await p.locator("dialog[open] .markdown").waitFor();
       assert.match(await p.innerText("dialog"), /<script>/);
       assert.equal(await p.innerText(".markdown h3"), "Difference");
       assert.equal(await p.locator(".markdown table").count(), 1);
@@ -5571,4 +5572,16 @@ test("explanations avoid unsupported all-types and unverified claim matches", ()
     insights.sections.find((x) => x.key === "merge").value,
     "24 hours",
   );
+});
+
+test("guest app authentication is scoped to public searches and repository metadata", async () => {
+  const headers = [];
+  const client = githubClient(async (_, options) => {
+    headers.push(options.headers.Authorization);
+    return Response.json({});
+  }, Date.now, "Basic fixture");
+  for (const path of ["search/issues?q=test", "repos/a/b", "user", "repos/a/b/issues/1"])
+    await client(path, {});
+  await client("repos/a/b", {token:"user",user:{id:42}});
+  assert.deepEqual(headers, ["Basic fixture","Basic fixture",undefined,undefined,"Bearer user"]);
 });

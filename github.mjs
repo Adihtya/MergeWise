@@ -6,7 +6,7 @@ export class RateLimit extends Error {
 }
 
 // A primary limit applies to one resource. Secondary limits pause the account.
-export function githubClient(fetcher = fetch, now = Date.now) {
+export function githubClient(fetcher = fetch, now = Date.now, publicAuth) {
   const accounts = new Map();
   const cleanup = setInterval(() => {
     for (const [id, a] of accounts)
@@ -61,7 +61,9 @@ export function githubClient(fetcher = fetch, now = Date.now) {
         headers: {
           ...(query ? { "Content-Type": "application/json" } : {}),
           "User-Agent": "MergeWise",
-          ...(s.token ? { Authorization: "Bearer " + s.token } : {}),
+          ...(s.token ? { Authorization: "Bearer " + s.token } :
+            publicAuth && /^(search\/issues\?|repos\/[\w.-]+\/[\w.-]+$)/.test(path)
+              ? { Authorization: publicAuth } : {}),
         },
         signal,
       });
