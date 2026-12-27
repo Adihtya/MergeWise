@@ -128,8 +128,7 @@
               <i data-lucide="zap"></i> Find Quick Wins
             </button>
             <div class="lowHelp" style="margin-top: 6px">
-              Instantly filter for unassigned good first issues with zero open
-              pull requests or claims.
+              Beginner-friendly issues with no detected competition.
             </div>
           </div>
           <div class="group">
@@ -149,34 +148,28 @@
                 />Low competition</label
               >
               <div id="lowHint">
-                Only unassigned issues without open linked PRs or recent signs
-                of contributor interest.
+                Unassigned, with no open PRs or recent claims. Unknown signals are excluded.
               </div>
             </div>
           </div>
-          <div class="group">
-            <label for="type">Issue type</label
-            ><select id="type">
-              <option>All types</option>
-              <option>Bug</option>
-              <option>Feature</option>
-              <option>Documentation</option>
-            </select>
-            <label for="age">Date posted</label
-            ><select id="age">
-              <option value="0">Any time</option>
-              <option value="1">Last 24 hours</option>
-              <option value="7">Last 7 days</option>
-              <option value="30">Last 30 days</option>
-            </select>
-          </div>
-          <div class="group">
-            <strong>Maintainer responsiveness</strong>
-            <div class="lowHelp">
-              Historical medians with at least 3 observations each.
+          <details class="filter-section" id="issueFilters">
+            <summary><span>Issue type &amp; date<small id="issueFiltersSummary">Any type · Any date</small></span></summary>
+            <div class="filter-section-content">
+              <label for="type">Issue type</label><select id="type">
+                <option>All types</option><option>Bug</option><option>Feature</option><option>Documentation</option>
+              </select>
+              <label for="age">Date posted</label><select id="age">
+                <option value="0">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option>
+              </select>
             </div>
-            <div id="speedFields"></div>
-          </div>
+          </details>
+          <details class="filter-section" id="maintainerFilters">
+            <summary><span>Maintainer response<small id="maintainerFiltersSummary">Any response time</small></span></summary>
+            <div class="filter-section-content">
+              <p class="lowHelp">Historical medians · 3+ observations required.</p>
+              <div id="speedFields"></div>
+            </div>
+          </details>
         </aside>
         <section id="feedProfile" hidden>
           <h2><i data-lucide="sliders-horizontal"></i>Your preferences</h2>

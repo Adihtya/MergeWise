@@ -219,8 +219,9 @@ el("close").onclick = () => {
   dialogVersion++;
   dialog.close();
 };
+dialog.addEventListener("cancel", () => { dialogVersion++; });
 dialog.addEventListener("close", () => {
-  dialogVersion++;
+  if (dialog.open) return;
   previewIssue = null;
   dialogIssue = null;
 });
@@ -1460,7 +1461,18 @@ function showSearchLimit(until, next, partial) {
   limitTimer = setInterval(tick, 1000);
   tick();
 }
+function refreshFilterSections() {
+  const type=el('type').value;
+  const age=el('age').selectedOptions[0]?.textContent || 'Any time';
+  const issueCount=Number(type!=='All types')+Number(el('age').value!=='0');
+  el('issueFiltersSummary').textContent=(type==='All types'?'Any type':type)+' · '+(el('age').value==='0'?'Any date':age);
+  el('issueFilters').classList.toggle('has-active-filters',issueCount>0);
+  const count=metrics.filter(key=>Number(el(key).value)>0).length;
+  el('maintainerFiltersSummary').textContent=count ? count+' active '+(count===1?'limit':'limits') : 'Any response time';
+  el('maintainerFilters').classList.toggle('has-active-filters',count>0);
+}
 async function load(next = false, alreadySaved = false) {
+  refreshFilterSections();
   el("coverage").hidden = true;
   clearTimeout(filterTimer);
   const n = ++request;
@@ -1703,7 +1715,7 @@ el("search").onsubmit = (e) => {
   load();
 };
 for (const id of [...choices, ...checks, ...metrics])
-  el(id).onchange = scheduleFeedLoad;
+  el(id).onchange = () => { refreshFilterSections(); scheduleFeedLoad(); };
 el("reset").onclick = () => {
   profile.tech = [];
   for (const s of document.querySelectorAll("select")) s.selectedIndex = 0;
@@ -2433,8 +2445,8 @@ async function init() {
   el("lowOption").hidden = !me.user;
   el("detect").hidden = !me.user;
   el("filterSourceNote").textContent = me.user
-    ? "These are the current search filters. Use profile restores your saved defaults; saved searches are separate and never change your profile defaults."
-    : "These are the current search filters. Saved searches store these settings in this browser; saved profile defaults require signing in.";
+    ? "Search filters · profile defaults stay separate."
+    : "Search filters · saved in this browser.";
   const loadIssues = [];
   const rawProfile = me.profile ?? loadCachedProfile(me.user?.id, loadIssues);
   profile = normalizeStoredProfile(rawProfile, loadIssues);

@@ -50,6 +50,12 @@ const validSearchSettings = {
   review: "",
   merge: "168",
 };
+async function selectAdvancedFilter(page, id, value) {
+  const section=page.locator(['type','age'].includes(id)?'#issueFilters':'#maintainerFilters');
+  if(await section.getAttribute('open')===null) await section.locator('summary').click();
+  await page.selectOption('#'+id,value);
+}
+
 test("saved searches: names, settings, older data and limits", () => {
   assert.deepEqual(validateSearchName("  Python\n bugs  "), {
     ok: true,
@@ -226,6 +232,30 @@ test("MergeWise browser checks", async (t) => {
   ]);
   const b = await chromium.launch();
   t.after(() => b.close());
+  for(const width of [390,1280]) await t.test('advanced filter summaries and reset '+width,async()=>{
+    const context=await b.newContext({viewport:{width,height:850}});
+    const p=await context.newPage();p.setDefaultTimeout(5000);
+    await p.route('**/me',r=>r.fulfill({json:{user:null}}));
+    await p.route('**/search?*',r=>r.fulfill({json:{items:[]}}));
+    await p.goto(host);await p.locator('#filterSourceNote').getByText(/Search filters/).waitFor({state:'attached'});
+    assert.equal(await p.locator('#issueFilters').getAttribute('open'),null);
+    assert.equal(await p.locator('#maintainerFilters').getAttribute('open'),null);
+    if(width<760)await p.locator('#filters').click();
+    await selectAdvancedFilter(p,'type','Bug');await selectAdvancedFilter(p,'age','7');await selectAdvancedFilter(p,'response','24');
+    await p.locator('#issueFilters summary').click();await p.locator('#maintainerFilters summary').click();
+    assert.match(await p.locator('#issueFiltersSummary').innerText(),/Bug.*Last 7 days/);
+    assert.equal(await p.locator('#maintainerFiltersSummary').innerText(),'1 active limit');
+    await p.locator('#theme').click();
+    await p.locator('#maintainerFilters summary').focus();await p.keyboard.press('Enter');
+    assert.equal(await p.locator('#response').isVisible(),true);
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+    await p.locator('#reset').click();
+    assert.equal(await p.locator('#maintainerFiltersSummary').innerText(),'Any response time');
+    assert.equal(await p.locator('#issueFiltersSummary').innerText(),'Any type · Any date');
+    assert.equal(await p.locator('#issueFilters.has-active-filters').count(),0);
+    await context.close();
+  });
+
   for (const width of [390, 1280]) await t.test('GSoC coming soon navigation '+width, async () => {
     const context=await b.newContext({viewport:{width,height:850}});
     const p=await context.newPage();p.setDefaultTimeout(5000);
@@ -348,7 +378,7 @@ test("MergeWise browser checks", async (t) => {
       await p.click("#discover");
       if (width < 760) await p.click("#filters");
       await p.click("#chips button");
-      await p.selectOption("#type", "Bug");
+      await selectAdvancedFilter(p, "type", "Bug");
       await p.fill("#query", "docs");
       await p.click("#search button");
       await p.waitForSelector("article");
@@ -1643,12 +1673,12 @@ test("MergeWise browser checks", async (t) => {
       await p.waitForSelector("#list article");
       if (width < 760) await p.click("#filters");
       await p.locator("#chips button", { hasText: "JavaScript" }).click();
-      await p.selectOption("#type", "Bug");
-      await p.selectOption("#age", "7");
+      await selectAdvancedFilter(p, "type", "Bug");
+      await selectAdvancedFilter(p, "age", "7");
       await p.selectOption("#sort", "Updated");
-      await p.selectOption("#response", "24");
-      await p.selectOption("#review", "72");
-      await p.selectOption("#merge", "168");
+      await selectAdvancedFilter(p, "response", "24");
+      await selectAdvancedFilter(p, "review", "72");
+      await selectAdvancedFilter(p, "merge", "168");
       await p.fill("#query", "docs");
       await waitSearch(
         (sp) => sp.get("q") === "docs" && sp.get("sort") === "Updated",
@@ -1713,12 +1743,12 @@ test("MergeWise browser checks", async (t) => {
       await p.locator("#chips button", { hasText: "React" }).click();
       await p.uncheck("#first");
       await p.uncheck("#free");
-      await p.selectOption("#type", "Documentation");
-      await p.selectOption("#age", "30");
+      await selectAdvancedFilter(p, "type", "Documentation");
+      await selectAdvancedFilter(p, "age", "30");
       await p.selectOption("#sort", "Discussion");
-      await p.selectOption("#response", "");
-      await p.selectOption("#review", "72");
-      await p.selectOption("#merge", "720");
+      await selectAdvancedFilter(p, "response", "");
+      await selectAdvancedFilter(p, "review", "72");
+      await selectAdvancedFilter(p, "merge", "720");
       await p.fill("#query", "security");
       await waitSearch(
         (sp) =>
@@ -1791,7 +1821,7 @@ test("MergeWise browser checks", async (t) => {
 
       await waitSearch(
         (sp) => sp.get("age") === "30" && sp.get("q") === "docs",
-        () => p.selectOption("#age", "30"),
+        () => selectAdvancedFilter(p, "age", "30"),
       );
       await p.getByText(/Modified – current filters differ from the saved search/).waitFor();
       await waitSearch(
@@ -2383,9 +2413,9 @@ test("MergeWise browser checks", async (t) => {
         ["Go"],
       );
       const sourceNote = await p.textContent("#filterSourceNote");
-      assert.match(sourceNote, /current search filters/);
-      assert.match(sourceNote, /saved defaults/);
-      assert.match(sourceNote, /saved searches are separate/);
+      assert.match(sourceNote, /Search filters/);
+      assert.match(sourceNote, /profile defaults/);
+      assert.match(sourceNote, /stay separate/);
 
       await p.click("#login");
       await p.locator("#editor").waitFor();
@@ -2447,12 +2477,12 @@ test("MergeWise browser checks", async (t) => {
           .click();
       await p.uncheck("#low");
       await p.check("#free");
-      await p.selectOption("#type", "Bug");
-      await p.selectOption("#age", "7");
+      await selectAdvancedFilter(p, "type", "Bug");
+      await selectAdvancedFilter(p, "age", "7");
       await p.selectOption("#sort", "Updated");
-      await p.selectOption("#response", "");
-      await p.selectOption("#review", "72");
-      await p.selectOption("#merge", "");
+      await selectAdvancedFilter(p, "response", "");
+      await selectAdvancedFilter(p, "review", "72");
+      await selectAdvancedFilter(p, "merge", "");
       await p.fill("#query", "account docs");
       const finalDiscoverSearch = p.waitForResponse((r) =>
         isSearch(
@@ -2561,7 +2591,7 @@ test("MergeWise browser checks", async (t) => {
         p.waitForResponse((r) =>
           isSearch(r, (sp) => sp.get("type") === "Feature"),
         ),
-        p.selectOption("#type", "Feature"),
+        selectAdvancedFilter(p, "type", "Feature"),
       ]);
       await p.getByText(/Modified – current filters differ from the saved search/).waitFor();
       await Promise.all([
@@ -3979,8 +4009,8 @@ test("GitHub login, state validation, session and logout", async (t) => {
       assert.equal((await me()).profile.searches, undefined);
       await a.click("#discover");
       await a.fill("#query", "saved sync docs");
-      await a.selectOption("#type", "Documentation");
-      await a.selectOption("#age", "30");
+      await selectAdvancedFilter(a, "type", "Documentation");
+      await selectAdvancedFilter(a, "age", "30");
       await a.uncheck("#first");
       await a.uncheck("#free");
       if (await a.isChecked("#low")) await a.uncheck("#low");

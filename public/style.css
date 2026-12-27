@@ -2172,3 +2172,27 @@ article > .hint { margin-top:10px; }
   .label-overflow summary { min-height:36px; padding-block:9px; }
   #list .freshness { font-size:11px; margin-top:6px; }
 }
+
+/* Progressive filter disclosure keeps the essentials close to the feed. */
+#filtersPanel .filter-source-note { font-size:11px; margin-top:8px; line-height:1.5; }
+#filtersPanel > .group { margin-top:16px; padding-top:16px; }
+#filtersPanel .lowHelp,#lowHint { font-size:11px; line-height:1.55; margin-top:6px; color:var(--muted); }
+.filter-section { margin-top:16px; padding-top:4px; border-top:1px solid var(--line); }
+.filter-section > summary { display:flex; align-items:center; justify-content:space-between; gap:10px; list-style:none; cursor:pointer; min-height:64px; padding:12px 0; font-size:13px; font-weight:600; }
+.filter-section > summary::-webkit-details-marker { display:none; }
+.filter-section > summary::after { content:'⌄'; font-size:18px; line-height:1; color:var(--muted); flex:none; }
+.filter-section[open] > summary::after { transform:rotate(180deg); }
+.filter-section > summary small { display:block; background:none; padding:0; margin-top:3px; color:var(--muted); font-size:11px; font-weight:400; line-height:1.5; }
+.filter-section.has-active-filters > summary small { color:var(--green); font-weight:500; }
+.filter-section > summary:hover { color:var(--green); }
+.filter-section > summary:focus-visible { outline:2px solid var(--green); outline-offset:3px; border-radius:6px; }
+.filter-section-content { padding-bottom:4px; }
+.filter-section-content > label:first-child { margin-top:0; }
+.filter-section-content select { min-height:40px; }
+@media(max-width:760px) {
+  #filtersPanel { padding:18px; }
+  #filtersPanel > .row { flex-wrap:wrap; gap:6px; }
+  .filter-section > summary { min-height:68px; font-size:14px; }
+  .filter-section > summary small { font-size:12px; }
+  .filter-section-content select { min-height:44px; }
+}
