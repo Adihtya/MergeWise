@@ -228,7 +228,7 @@ async function search(p, s) {
       }
     }
   } else {
-    for (const repo of repositories) {
+    await Promise.all(repositories.map(async (repo) => {
       try {
         const metadata = (await sharedPublic("public-repo:" + repo, async () => {
           const row = await guestGitHub("repos/" + repo, s);
@@ -243,7 +243,7 @@ async function search(p, s) {
         starUnavailable = true;
         if (e instanceof RateLimit) limited = e;
       }
-    }
+    }));
   }
   const items = candidates
     .filter((i) => stars.get(i.repo) >= 1000)

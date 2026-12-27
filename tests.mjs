@@ -5585,3 +5585,16 @@ test("guest app authentication is scoped to public searches and repository metad
   await client("repos/a/b", {token:"user",user:{id:42}});
   assert.deepEqual(headers, ["Basic fixture","Basic fixture",undefined,undefined,"Bearer user"]);
 });
+
+test("public reads share rate limits across four concurrent lanes", async () => {
+  let calls = 0;
+  const client = githubClient(async () => {
+    calls++;
+    await new Promise(resolve => setImmediate(resolve));
+    return Response.json({}, { status: 429, headers: {"retry-after":"30"} });
+  }, Date.now, "Basic fixture");
+  const results = await Promise.allSettled(Array.from({length:20}, (_, i) =>
+    client("repos/org/r" + i, {})));
+  assert.equal(calls, 4);
+  assert.ok(results.every(r => r.reason instanceof RateLimit));
+});
