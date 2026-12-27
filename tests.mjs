@@ -843,7 +843,11 @@ test("MergeWise browser checks", async (t) => {
       assert.equal(calls, 6);
       await p.click("#forYou");
       await p.getByText(/5 of 6 repositories checked/).waitFor();
-      assert.equal(await p.locator("article").count(), 1);
+      // Personal ordering can change which five repositories are checked first.
+      // Every visible issue must still pass the historical median constraints.
+      const personalizedTitles = await p.locator(".title").allTextContents();
+      assert.ok(personalizedTitles.length > 0);
+      assert.ok(personalizedTitles.every(title => ["Issue 0", "Issue 5", "Issue 6"].includes(title)));
       assert.equal(await p.evaluate(() => document.body.scrollWidth), width);
       await p.close();
     });

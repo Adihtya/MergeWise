@@ -377,3 +377,37 @@ export function quickWins(issues, developer, linkedCache, claimsCache) {
 
   return candidates.length > 0 ? candidates : null;
 }
+
+// Rank locally: shared public candidates never contain a user's preferences.
+// This score orders candidates, not a probability or a guarantee of availability.
+export function rankPersonalIssues(issues, developer = {}, userId = "", now = Date.now()) {
+  const skills = new Set((developer.tech || []).map(t=>t.toLowerCase()));
+  const hash = text => { let h=2166136261; for (const c of text) h=Math.imul(h ^ c.charCodeAt(0),16777619); return h>>>0; };
+  const scored = issues.map((item,index)=>{
+    const matched = new Set([...(item.matches||[]), ...(skillMatches(item,developer)?.matches||[]).map(m=>m.technology)]
+      .map(t=>t.toLowerCase()).filter(t=>skills.has(t)));
+    const labels = (item.labels||[]).map(t=>t.toLowerCase());
+    const preferredType = {Bug:"bug",Feature:"enhancement",Documentation:"documentation"}[developer.type];
+    const preference = (developer.first && labels.includes("good first issue") ? 2 : 0)
+      + (developer.free && item.assigned === 0 ? 1 : 0)
+      + (preferredType && labels.includes(preferredType) ? 1 : 0);
+    return {item,index,score:matched.size*100 + preference*10,
+      tie:hash(String(userId)+":"+Math.floor(now/86400000)+":"+item.url)};
+  });
+  scored.sort((a,b)=>b.score-a.score || (developer.sort === "Discussion"
+    ? a.item.comments-b.item.comments
+    : Math.floor(Date.parse(b.item[developer.sort === "Updated" ? "updated" : "date"]||b.item.date)/86400000)
+      - Math.floor(Date.parse(a.item[developer.sort === "Updated" ? "updated" : "date"]||a.item.date)/86400000))
+    || a.tie-b.tie || a.index-b.index);
+  // Diversify within equal relevance tiers without promoting a weaker skill match.
+  const ranked=[], counts=new Map();
+  while(scored.length) {
+    const top=scored[0].score;
+    let best=0;
+    for(let i=1;i<scored.length && scored[i].score===top;i++)
+      if((counts.get(scored[i].item.repo)||0)<(counts.get(scored[best].item.repo)||0)) best=i;
+    const [{item}]=scored.splice(best,1);
+    ranked.push(item);counts.set(item.repo,(counts.get(item.repo)||0)+1);
+  }
+  return ranked;
+}

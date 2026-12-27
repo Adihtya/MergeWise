@@ -1,5 +1,6 @@
 import { request as apiRequest, finishLogin, startLogin, clearSession } from "/network.mjs";
 import {
+  rankPersonalIssues,
   skillMatches,
   contributionPreferences,
   availabilityStatus,
@@ -1491,12 +1492,13 @@ async function load(next = false, alreadySaved = false) {
     }
     // Stable sorting preserves the user's preferred order for equal matches.
     if (current === "forYou")
-      fresh.sort((a, b) => b.matches.length - a.matches.length);
+      fresh.splice(0, fresh.length, ...rankPersonalIssues(fresh, profile.developer, me.user?.id));
     items.push(...fresh);
     if (current === "swoc") items.sort((a,b)=>el("sort").value === "Discussion" ? a.comments-b.comments : Date.parse(el("sort").value === "Updated" ? b.updated : b.date)-Date.parse(el("sort").value === "Updated" ? a.updated : a.date));
     render();
     el("more").hidden = !r.more;
     if (r.retryAt) showSearchLimit(r.retryAt, next, true);
+    else if (r.stale) notify("Showing cached public issues while refreshing GitHub data. Availability may have changed.");
     else if (r.partial) notify("GitHub returned partial results.");
   } catch (e) {
     if (n !== request) return;
@@ -1546,7 +1548,7 @@ function showCriteria(d) {
   el("criteria").innerHTML = d
     ? `<div class="tags">${d.tech.map((t) => `<span class="tag match">${esc(t)}</span>`).join("") || "All technologies"}</div>
     <ul>${filters.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
-    ${d.tech.length > 1 ? "<p>Each page puts issues matching more skills first. Your sort order breaks ties.</p>" : ""}
+    ${d.tech.length > 1 ? "<p>Each page prioritizes matching skills and contribution preferences, with repository variety and daily personalized ordering among similar matches.</p>" : ""}
     <p class="hint">These are your saved profile defaults. Current Discover filters and saved searches are separate and do not change them.</p>`
     : "<p>Save your skills and contribution preferences to start receiving recommendations.</p>";
   el("editFeed").textContent = d ? "Edit profile" : "Set up profile";

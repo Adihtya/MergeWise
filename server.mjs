@@ -1,3 +1,4 @@
+import { publicCache } from "./public-cache.mjs";
 import {
   firstTeamReplyDuration,
   firstTeamReviewDuration,
@@ -67,6 +68,24 @@ async function github(path, s, ttl = 300000) {
   return cached((s.user?.id || 0) + path, ttl, () => requestGitHub(path, s));
 }
 const requestGitHub = githubClient();
+const sharedPublic = publicCache();
+async function publicSearch(query, s) {
+  // Only server-built public issue queries may enter this cache.
+  if (!query.get("q").startsWith("is:public is:issue is:open archived:false"))
+    throw Error("Public search scope required");
+  query.sort();
+  const result = await sharedPublic("issues:" + query, async () => {
+    const response = await requestGitHub("search/issues?" + query, s);
+    return {total_count: response.total_count, incomplete_results: response.incomplete_results,
+      items: response.items.filter(i => !i.pull_request).map(i => ({
+        id:i.id, repository_url:i.repository_url, number:i.number, title:i.title,
+        labels:i.labels.map(l=>({name:l.name})), comments:i.comments,
+        created_at:i.created_at, updated_at:i.updated_at, assignees:(i.assignees||[]).map(()=>({})),
+        body:(i.body||"").slice(0,6000), html_url:i.html_url
+      }))};
+  });
+  return {...result.value, stale:result.stale, updatedAt:result.updatedAt};
+}
 const clean = (x) =>
   String(x || "")
     .replace(/[^\p{L}\p{N} .#+_-]/gu, " ")
@@ -121,7 +140,7 @@ async function search(p, s) {
     p.has("first") ? 'label:"good first issue"' : "",
     type ? "label:" + type : "",
     age > 0 && age <= 365
-      ? "created:>=" + new Date(Date.now() - age * 86400000).toISOString()
+      ? "created:>=" + new Date(Date.now() - age * 86400000).toISOString().slice(0,10)
       : "",
   ];
   const sort =
@@ -142,7 +161,7 @@ async function search(p, s) {
         page,
       });
       try {
-        return { ...(await github("search/issues?" + query, s, 90000)), t };
+        return { ...(await publicSearch(query, s)), t };
       } catch (e) {
         if (!(e instanceof RateLimit)) throw e;
         limited = e;
@@ -177,11 +196,8 @@ async function search(p, s) {
           .join("\n") +
         "}";
       try {
-        const response = await cached(
-          s.user.id + "/stars/" + batch.join(","),
-          1800000,
-          () => requestGitHub("graphql", s, undefined, query),
-        );
+        const response = (await sharedPublic("public-stars:" + batch.join(","),
+          () => requestGitHub("graphql", s, undefined, query))).value;
         batch.forEach((repo, index) => {
           const alias = "r" + index;
           const value = response.data?.[alias];
@@ -204,7 +220,11 @@ async function search(p, s) {
   } else {
     for (const repo of repositories) {
       try {
-        const metadata = await github("repos/" + repo, s, 1800000);
+        const metadata = (await sharedPublic("public-repo:" + repo, async () => {
+          const row = await requestGitHub("repos/" + repo, s);
+          if (row.private) throw Error("Public repository required");
+          return {stargazers_count:row.stargazers_count, language:row.language};
+        })).value;
         if (!Number.isFinite(metadata.stargazers_count))
           throw Error("Unknown star count");
         stars.set(repo, metadata.stargazers_count);
@@ -229,6 +249,8 @@ async function search(p, s) {
     more: page < 50 && results.some((r) => r.total_count > 20 * page),
     retryAt: limited?.until,
     partial: starUnavailable || results.some((r) => r.incomplete_results),
+    stale: results.some(r=>r.stale),
+    updatedAt: Math.min(...results.map(r=>r.updatedAt)),
   };
 }
 async function insights(repo, s, selected) {
@@ -886,7 +908,7 @@ export async function handler(req, res) {
         p.has("free") || mode !== "latest" ? "no:assignee" : "",
         p.has("first") ? 'label:"good first issue"' : "",
         type ? "label:"+type : "",
-        age > 0 && age <= 365 ? "created:>="+new Date(Date.now()-age*86400000).toISOString() : "",
+        age > 0 && age <= 365 ? "created:>="+new Date(Date.now()-age*86400000).toISOString().slice(0,10) : "",
         mode === "uncommented" ? "comments:0" : ""].filter(Boolean).join(" ");
       const sort = {Updated:"updated",Discussion:"comments"}[p.get("sort")] || "created";
       const matchTech = t => !t ? "" : languages.includes(t) ? 'language:"'+t+'"' : '"'+t+'" in:title,body';
@@ -905,7 +927,7 @@ export async function handler(req, res) {
       const results = [];
       for (const {group,t} of tasks.slice(offset, offset + batchSize)) {
         if (res.destroyed) return;
-        try { results.push({...await github("search/issues?" + new URLSearchParams({q:[base,matchTech(t),...group].filter(Boolean).join(" "),sort,order:sort==="comments"?"asc":"desc",per_page:perPage,page:githubPage}),s,90000),t}); }
+        try { results.push({...await publicSearch(new URLSearchParams({q:[base,matchTech(t),...group].filter(Boolean).join(" "),sort,order:sort==="comments"?"asc":"desc",per_page:perPage,page:githubPage}),s),t}); }
         catch(e) { if (!(e instanceof RateLimit)) throw e; limited=e; break; }
       }
       if (!results.length && limited) throw limited;
@@ -919,7 +941,7 @@ export async function handler(req, res) {
       }
       return send({items:[...found.values()].sort((a,b)=>sort==="comments"?a.comments-b.comments:Date.parse(sort==="updated"?b.updated:b.date)-Date.parse(sort==="updated"?a.updated:a.date)),
         more:page<5000 && (offset+batchSize<tasks.length || results.some(r=>githubPage*perPage<Math.min(r.total_count,1000))),
-        partial:results.some(r=>r.incomplete_results),...(limited?{retryAt:limited.until}: {})});
+        stale:results.some(r=>r.stale),updatedAt:Math.min(...results.map(r=>r.updatedAt)),partial:results.some(r=>r.incomplete_results),...(limited?{retryAt:limited.until}: {})});
     }
     if (path === "/search") return send(await search(p, s));
     if (
