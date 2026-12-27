@@ -33,17 +33,17 @@ body {
 }
 body.night {
   color-scheme: dark;
-  --bg: #101916;
-  --panel: #182420;
-  --ink: #eff8f5;
-  --muted: #afc2ba;
-  --line: #34443e;
-  --green: #75deb7;
-  --mint: #194739;
-  --soft: #25352f;
+  --bg: #121417;
+  --panel: #1b1e23;
+  --ink: #eef0f4;
+  --muted: #abb3bf;
+  --line: #343a43;
+  --green: #7bcdb2;
+  --mint: #262f31;
+  --soft: #252a31;
   --danger: #ff9a9a;
-  --code-bg: #0d1613;
-  --code-head: #1d2c27;
+  --code-bg: #111318;
+  --code-head: #232830;
   --code-kwd: #ff9ab8;
   --code-str: #8fe3b8;
   --code-num: #f5c46d;
@@ -51,7 +51,7 @@ body.night {
   --code-type: #d6a8ff;
   --code-var: #ffb1cf;
   --code-oper: #c0d0ca;
-  --code-cmnt: #9fb2aa;
+  --code-cmnt: #9ca8b8;
 }
 .wrap {
   width: min(1180px, 92%);
@@ -674,22 +674,22 @@ dialog a {
   opacity: 0.12;
 }
 .night #scene [fill="#b3ded0"] {
-  fill: #34566a;
+  fill: #3c4c62;
 }
 .night #scene [fill="#86c6b0"] {
-  fill: #31606b;
+  fill: #46586b;
 }
 .night #scene [fill="#51a68b"] {
-  fill: #327473;
+  fill: #536c7d;
 }
 .night #scene [fill="#328c77"] {
-  fill: #215258;
+  fill: #354c60;
 }
 .night #scene [fill="#21775f"] {
-  fill: #183f43;
+  fill: #293a4a;
 }
 .night #scene [fill="#125946"] {
-  fill: #0b292d;
+  fill: #1c2936;
 }
 .night #scene [stroke="#337862"] {
   stroke: #83b2ba;
@@ -701,7 +701,7 @@ dialog a {
   fill: #add2d9;
 }
 .night #search {
-  background: #101d20;
+  background: #15191f;
   border-color: #41605e;
 }
 .night .dark {
@@ -717,7 +717,7 @@ dialog a {
   color: #ffbdc2;
 }
 .night input::placeholder {
-  color: #a2b5b1;
+  color: #aab2bf;
 }
 .night .primary {
   background: #64d6b0;
@@ -1986,7 +1986,7 @@ nav small { background:var(--soft); font-size:11px; }
 #theme { min-width:40px; min-height:40px; border:1px solid var(--line); border-radius:10px; }
 #login { min-height:40px; border-radius:10px; font-size:13px; }
 .dark { background:var(--ink); color:var(--panel); }
-.night .dark { background:#29463a; color:var(--ink); }
+.night .dark { background:var(--soft); border-color:var(--line); color:var(--ink); }
 .primary { background:var(--green); color:#fff; border-radius:10px; font-weight:600; }
 .night .primary { background:#087f63; color:#fff; }
 .primary:hover { background:#066b53; }
@@ -2027,10 +2027,10 @@ article:hover { border-color:#9bc6b4; box-shadow:inset 3px 0 0 var(--green),var(
 #more { border-radius:10px; min-height:44px; padding-inline:24px; }
 dialog { box-shadow:0 24px 80px #10251c26; }
 .issue-actions summary { font-size:12px; color:var(--muted); }
-.night #hero { background:linear-gradient(110deg,#1b3027,#203e32); border-color:#344e41; color:var(--ink); }
+.night #hero { background:linear-gradient(110deg,#1d222a,#202934); border-color:var(--line); color:var(--ink); }
 .night #hero p { color:var(--muted); }
 .night #search { border-color:var(--line); }
-.night article:hover { border-color:#527b66; }
+.night article:hover { border-color:#566272; }
 @media(min-width:761px) and (max-width:1080px) {
   header > .row { gap:12px; }
   .brand { margin-right:0; font-size:20px; }
@@ -2100,3 +2100,16 @@ dialog { box-shadow:0 24px 80px #10251c26; }
 .coming-soon .coming-soon-note { font-size:12px; }
 @media(max-width:760px) { .coming-soon { margin:24px auto 40px; padding:36px 20px; border-radius:20px; } .coming-soon-preview { flex-direction:column; align-items:center; gap:14px; } nav button { padding-inline:5px; } }
 @media(max-width:380px) { nav button { font-size:10px; padding-inline:3px; } nav button small { padding-inline:4px; } }
+
+/* Neutral graphite dark mode; emerald is reserved for small accents. */
+.night nav button.active { background:var(--soft); color:var(--ink); border-color:var(--line); }
+.night nav button.active .lucide { color:var(--green); }
+.night #chips button.on { background:var(--soft); border-color:#607b73; color:var(--ink); }
+.night #search { border-color:var(--line); }
+.night .primary:hover { background:#096b55; color:#fff; }
+.night .saved-search-actions button.primary,.night .rename-search button.primary { background:#087f63; border-color:#087f63; color:#fff; }
+.night .saved-search-actions button.primary:hover,.night .rename-search button.primary:hover { background:#096b55; color:#fff; }
+.night article:hover { box-shadow:inset 2px 0 0 #637e76,var(--shadow); }
+.night .match { background:var(--soft); color:#c2d9d0; }
+
+.night #toast { background:#292f38; color:var(--ink); border:1px solid #424b58; }
