@@ -182,8 +182,8 @@ async function indexedFeed(p,winter) {
   const query=new URLSearchParams(p);
   if(p.get("mode")==="uncommented")query.set("free","1");
   const filtered=p.get("mode")==="uncommented"?rows.filter(i=>i.comments===0):rows;
-  const items=previewItems(filtered,query,languages,Date.now(),21,(page-1)*20);
-  return {items:items.slice(0,20),more:items.length>20,indexed:true,updatedAt:issueIndex.updatedAt,
+  const items=previewItems(filtered,query,languages,Date.now(),11,(page-1)*10);
+  return {items:items.slice(0,10),more:items.length>10,indexed:true,updatedAt:issueIndex.updatedAt,
     coverage:{repositories:issueIndex.repos.filter(r=>winter?r.swoc:r.stars>=1000).length,
       issues:rows.length,failedRepositories:issueIndex.failed.length},
     stale:Date.now()-issueIndex.updatedAt>3600000};
