@@ -226,6 +226,30 @@ test("MergeWise browser checks", async (t) => {
   ]);
   const b = await chromium.launch();
   t.after(() => b.close());
+  for (const width of [390, 1280]) await t.test('GSoC coming soon navigation '+width, async () => {
+    const context=await b.newContext({viewport:{width,height:850}});
+    const p=await context.newPage();p.setDefaultTimeout(5000);
+    let searches=0;
+    await p.route('**/me',r=>r.fulfill({json:{user:null}}));
+    await p.route('**/search?*',r=>{searches++;return r.fulfill({json:{items:[]}});});
+    await p.goto(host);await p.locator('#heading').waitFor();
+    await p.locator('#query').fill('React');
+    await p.locator('#gsoc').click();
+    await p.getByText('Coming soon',{exact:true}).waitFor();
+    const count=searches;
+    assert.equal(await p.locator('#gsoc').getAttribute('aria-current'),'page');
+    assert.equal(await p.locator('.layout').isVisible(),false);
+    assert.equal(await p.locator('#hero').isVisible(),false);
+    assert.equal(await p.locator('#gsocHeading').evaluate(e=>e===document.activeElement),true);
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+    assert.equal(searches,count);
+    await p.locator('#gsocDiscover').click();await p.locator('#query').waitFor();
+    assert.equal(await p.locator('#query').inputValue(),'React');
+    assert.equal(await p.locator('#gsocPanel').isVisible(),false);
+    assert.equal(await p.locator('#discover').getAttribute('aria-current'),'page');
+    await context.close();
+  });
+
   for(const width of [390,1280]) await t.test('tracking and repository guidance without personalization controls '+width,async()=>{
     const context=await b.newContext({viewport:{width,height:850}});const p=await context.newPage();p.setDefaultTimeout(5000);
     const issue={repo:'org/project',number:1,title:'React keyboard navigation',body:'React example',url:'https://github.com/org/project/issues/1',labels:['bug'],matches:['React'],date:'2026-12-27T00:00:00Z',assigned:0,comments:0,indexCheckedAt:Date.now()};
@@ -2884,7 +2908,7 @@ test("MergeWise browser checks", async (t) => {
           width <= 760 ? ["A", "DIV", "NAV"] : ["A", "NAV", "DIV"],
         );
         assert.ok(layout.nav.scrollWidth <= layout.nav.clientWidth + 1);
-        assert.deepEqual(layout.nav.buttons.map(b => b.id), ["discover", "saved", "quickWins", "swoc"]);
+        assert.deepEqual(layout.nav.buttons.map(b => b.id), ["discover", "saved", "quickWins", "swoc", "gsoc"]);
         for (const button of layout.nav.buttons) {
           assert.ok(button.left >= -1 && button.right <= width + 1);
           assert.ok(button.height >= 40);

@@ -29,6 +29,7 @@
           </button>
           <button id="quickWins"><i data-lucide="zap"></i>Quick Wins</button>
           <button id="swoc"><i data-lucide="snowflake"></i>SWOC</button>
+          <button id="gsoc"><i data-lucide="sun"></i>GSOC</button>
         </nav>
         <div class="header-actions row right">
           <button id="theme" aria-label="Dark theme" aria-pressed="false">
@@ -39,6 +40,19 @@
       </div>
     </header>
     <main class="wrap">
+      <section id="gsocPanel" class="coming-soon" hidden aria-labelledby="gsocHeading">
+        <div class="coming-soon-symbol" aria-hidden="true"><i data-lucide="sun"></i></div>
+        <span class="coming-soon-badge">Coming soon</span>
+        <h1 id="gsocHeading" tabindex="-1">Your next summer of contribution.</h1>
+        <p>A dedicated Google Summer of Code discovery space is on the way. Find organizations and contribution opportunities that match your skills.</p>
+        <div class="coming-soon-preview" aria-label="Planned features">
+          <span><i data-lucide="compass"></i>Explore organizations</span>
+          <span><i data-lucide="code"></i>Match your skills</span>
+          <span><i data-lucide="git-pull-request"></i>Start contributing</span>
+        </div>
+        <button id="gsocDiscover" class="primary">Explore Discover<i data-lucide="arrow-right"></i></button>
+        <p class="coming-soon-note">Until then, discover open-source issues in Discover and SWOC.</p>
+      </section>
       <section id="swocPanel" hidden aria-label="SWoC projects">
         <h1>SWoC issue feed</h1>
         <p id="swocSource">Loading the official project list…</p>

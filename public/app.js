@@ -1376,7 +1376,7 @@ el('list').addEventListener('change',async event=>{
   if(!await recordActivity(item,'status',event.target.value))render();
 });
 function render() {
-  if (current === "searches") return;
+  if (["searches", "gsoc"].includes(current)) return;
   el("count").textContent = profile.saved.length;
   if (current === "discover") renderActiveSearch();
   const data = current === "saved" ? profile.saved : items;
@@ -1464,6 +1464,10 @@ async function load(next = false, alreadySaved = false) {
   clearInterval(limitTimer);
   el("searchLimit").hidden = true;
   el("more").hidden = true;
+  if (current === "gsoc") {
+    el("list").setAttribute("aria-busy", "false");
+    return;
+  }
   if (current === "searches") {
     el("list").setAttribute("aria-busy", "false");
     renderSearchesView();
@@ -1632,7 +1636,7 @@ function view(tab, alreadySaved = false) {
   }
   current = tab;
   if (tab !== "searches") searchEdit = null;
-  for (const id of ["discover", "forYou", "saved", "searches", "quickWins", "swoc"]) {
+  for (const id of ["discover", "forYou", "saved", "searches", "quickWins", "swoc", "gsoc"]) {
     el(id).classList.toggle("active", id === tab);
     if (id === tab) el(id).setAttribute("aria-current", "page");
     else el(id).removeAttribute("aria-current");
@@ -1640,10 +1644,11 @@ function view(tab, alreadySaved = false) {
   for (const x of ["aside", "#hero", "#sort", "#filters"])
     $(x).hidden = !["discover","swoc"].includes(tab);
   el("swocPanel").hidden = tab !== "swoc";
+  el("gsocPanel").hidden = tab !== "gsoc";
   el("feedProfile").hidden = tab !== "forYou";
   if (tab === "forYou") showCriteria(profile.developer);
   const searchesTab = tab === "searches";
-  $(".layout").hidden = searchesTab;
+  $(".layout").hidden = searchesTab || tab === "gsoc";
   $(".layout").style.display = tab === "saved" ? "block" : "";
   $(".layout").style.marginTop = tab !== "discover" ? "30px" : "";
   el("searchesView").hidden = !searchesTab;
@@ -1653,12 +1658,15 @@ function view(tab, alreadySaved = false) {
     searches: "Saved searches",
     discover: "Open issues",
     swoc: "SWoC issues",
+    gsoc: "GSoC",
   }[tab];
   if (searchesTab) renderSearchesView();
   renderActiveSearch();
   load(false, alreadySaved);
+  if(tab === "gsoc") el("gsocHeading").focus();
 }
-for (const id of ["discover", "forYou", "saved", "searches", "swoc"])
+el("gsocDiscover").onclick = () => view("discover");
+for (const id of ["discover", "forYou", "saved", "searches", "swoc", "gsoc"])
   el(id).onclick = () => view(id);
 el("editFeed").onclick = editProfile;
 function openFilters(open, focus = true) {
