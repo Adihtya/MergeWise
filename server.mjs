@@ -1,3 +1,4 @@
+import {collectBalancedIssues} from "./balanced-issues.mjs";
 import {previewItems} from "./preview.mjs";
 import { publicCache } from "./public-cache.mjs";
 import {
@@ -163,10 +164,13 @@ setInterval(async()=>{
       if(indexDb)await saveIssueRepository(indexDb,next);
       issueIndex.repos[slot]=next;indexRows=undefined;return;
     }
-    const response=await fetch("https://api.github.com/repos/"+old.repo+"/issues?state=open&sort=updated&per_page=50",{headers,signal:AbortSignal.timeout(10000)});
-    if(!response.ok)return;
-    const items=(await response.json()).filter(i=>!i.pull_request).map(i=>({...issue(i),body:(i.body||"").slice(0,1500),updated:i.updated_at,repo_language:repository.language}));
-    const next={...old,stars:repository.stargazers_count,language:repository.language,items,updatedAt:Date.now()};
+    const rows=await collectBalancedIssues(old.repo,async path=>{
+      const response=await fetch("https://api.github.com/"+path,{headers,signal:AbortSignal.timeout(10000)});
+      if(!response.ok)throw Error("GitHub unavailable");return response.json();
+    });
+    const checkedAt=Date.now();
+    const items=rows.map(i=>({...issue(i),body:(i.body||"").slice(0,1500),updated:i.updated_at,repo_language:repository.language}));
+    const next={...old,stars:repository.stargazers_count,language:repository.language,items,updatedAt:checkedAt,checkedAt};
     if(indexDb)await saveIssueRepository(indexDb,next);
     issueIndex.repos[slot]=next;indexRows=undefined;
   }catch {}finally {indexRefreshing=false;}
@@ -174,8 +178,8 @@ setInterval(async()=>{
 async function indexedFeed(p,winter) {
   const page=Math.min(1000,Math.max(1,Number(p.get("page"))||1));
   indexRows ??= {
-    discover:issueIndex.repos.filter(r=>r.stars>=1000).flatMap(r=>r.items),
-    swoc:issueIndex.repos.filter(r=>r.swoc&&swocRepos.has(r.repo)).flatMap(r=>r.items),
+    discover:issueIndex.repos.filter(r=>r.stars>=1000).flatMap(r=>r.items.map(i=>({...i,indexCheckedAt:r.checkedAt||r.updatedAt||issueIndex.updatedAt}))),
+    swoc:issueIndex.repos.filter(r=>r.swoc&&swocRepos.has(r.repo)).flatMap(r=>r.items.map(i=>({...i,indexCheckedAt:r.checkedAt||r.updatedAt||issueIndex.updatedAt}))),
   };
   let rows=indexRows[winter?"swoc":"discover"];
   if(p.has("repo"))rows=rows.filter(i=>i.repo===p.get("repo"));
@@ -883,6 +887,22 @@ export async function handler(req, res) {
         user: s.user,
         profile: s.user ? await store.readProfile(s.user.id) : null,
       });
+    if(path === "/availability") {
+      const ref=p.get("ref");
+      if(!validIssue(ref)||ref.includes("..")){res.statusCode=400;return send({error:"Invalid issue reference"});}
+      return send(await cached((s.user?.id||0)+"/availability/"+ref,30000,async()=>{
+        const [repo,number]=ref.split("#");
+        let raw;
+        if(s.token)raw=await requestGitHub("repos/"+repo+"/issues/"+number,s);
+        else {
+          const response=await fetch("https://api.github.com/repos/"+repo+"/issues/"+number,{headers:{"User-Agent":"MergeWise",...(id&&secret?{Authorization:"Basic "+Buffer.from(id+":"+secret).toString("base64")}: {})},signal:AbortSignal.timeout(10000)});
+          if(!response.ok)throw Error("Could not check current issue status. Retry shortly.");raw=await response.json();
+        }
+        if(raw.pull_request)throw Error("Reference is a pull request");
+        const links=s.token?await linkedPRs([ref],query=>requestGitHub("graphql",s,undefined,query)).catch(()=>null):null;
+        return {state:raw.state,assigned:raw.assignees?.length||0,checkedAt:Date.now(),linked:links?.[0]||null};
+      }));
+    }
     if (path === "/issue") {
       if (req.method !== "POST") {
         res.statusCode = 405;

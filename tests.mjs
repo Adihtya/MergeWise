@@ -5649,3 +5649,24 @@ test('persistent index restores refreshed rows after restart and retains newer b
  const latest=await restoreIssueIndex(db,{...snapshot,updatedAt:3});assert.equal(latest.repos[0].items.length,0);
  await assert.rejects(saveIssueRepository(db,{repo:'x/y',body:'x'.repeat(800001)}),/budget/);
 });
+
+import {balanceIssues} from './balanced-issues.mjs';
+test('balanced issues reserve all buckets, exclude PRs/closed rows and deduplicate',()=>{
+ const rows=prefix=>Array.from({length:50},(_,i)=>({number:prefix+i,state:'open'}));
+ const groups=[rows(1),rows(101),rows(201)];
+ groups[0].unshift({number:999,pull_request:{}});groups[1].unshift({number:998,state:'closed'});
+ const result=balanceIssues(groups,75);
+ assert.equal(result.length,75);assert.equal(new Set(result.map(i=>i.number)).size,75);
+ for(const start of [1,101,201])assert.ok(result.filter(i=>i.number>=start&&i.number<start+50).length>=24);
+ assert.ok(!result.some(i=>[998,999].includes(i.number)));
+ assert.equal(balanceIssues([[{number:1}],[{number:1}],[]]).length,1);
+});
+test('availability endpoint validates references and reports current issue state',async t=>{
+ const origin='http://127.0.0.1:44192';
+ const stub=`globalThis.fetch=async url=>{if(url==='https://api.github.com/repos/org/repo/issues/1')return Response.json({state:'closed',assignees:[{login:'team'}]});throw Error('Unexpected URL')};`;
+ const child=spawn(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(stub),'server.mjs'],{env:{...process.env,PORT:'44192',APP_URL:origin,BACKEND_URL:origin,RENDER:'',MERGEWISE_STORAGE:'sqlite',MERGEWISE_DB:':memory:',GITHUB_CLIENT_ID:'',GITHUB_CLIENT_SECRET:''}});
+ t.after(()=>child.kill());await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw Error('Startup failed')})]);
+ for(const ref of ['bad','org/repo#0','org/../repo#1'])assert.equal((await fetch(origin+'/availability?ref='+encodeURIComponent(ref))).status,400);
+ const get=async()=> (await fetch(origin+'/availability?ref=org%2Frepo%231')).json();
+ const current=await get();assert.equal(current.state,'closed');assert.equal(current.assigned,1);assert.equal(current.linked,null);assert.ok(current.checkedAt<=Date.now());assert.deepEqual(await get(),current);
+});

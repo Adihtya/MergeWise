@@ -1370,7 +1370,7 @@ function render() {
         return `<article data-index="${k}"><div class="repo row"><img alt="" loading="lazy" decoding="async" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} &nbsp; #${i.number}</span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}: ${issueLabel}">${icon("bookmark")}</button></div>
  <button class="title" data-action="preview">${esc(i.title)}</button>${reason}${speed ? `<div class="reason">Medians · ${speed.matches.get(i.repo)}</div>` : ""}${explanationBtn}<div class="tags">${me.user ? `<span class="pullBadge" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i))}</span>` : ""}${tags.map((t) => `<span class="tag ${/good first/i.test(t) ? "good" : /bug/i.test(t) ? "bug" : i.matches.includes(t) ? "match" : ""}">${esc(t)}</span>`).join("")}</div>
  <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics" aria-label="Repository insights for ${esc(i.repo)} (issue #${i.number})">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.repo)} issue #${i.number} on GitHub (opens in a new tab)">GitHub ${icon("arrow-up-right")}</a></div>
- <div class="explanation-section" hidden></div></article>`;
+ <p class="hint">${i.indexCheckedAt ? "Last checked " + esc(new Date(i.indexCheckedAt).toLocaleString()) : "Availability not checked yet"}</p><div class="explanation-section" hidden></div></article>`;
       })
       .join("") ||
     `<div class="message">${speed ? (speed.waiting ? "Checking historical medians…" : "No issues meet all filters in the checked repositories.") : empty || (current === "saved" ? "Bookmark an issue to see it here." : current === "forYou" ? "No open issues match your profile. Try a wider date range or fewer preferences." : "No matches. Try fewer filters or a broader keyword.")}</div>`;
@@ -1927,12 +1927,22 @@ async function showDetails(i) {
     `<div class="preview-head">${icon("circle-dot")} ${esc(i.repo)} #${i.number}</div>
     <section class="reader" tabindex="0" aria-labelledby="issueTitle"><h2 id="issueTitle">${esc(i.title).replace(/`([^`]+)`/g, "<code>$1</code>")}</h2>
     <div class="pullDetail" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i), true)}</div>
+    ${i.indexCheckedAt ? '<p id="liveAvailability" role="status">Checking current availability…</p>' : ""}
     <div class="markdown">${md.render(i.body || "No description provided.")}</div>
     ${i.body?.length >= 6000 ? "<p>Preview limited to 6,000 characters. Continue on GitHub.</p>" : ""}</section>
     <footer><button class="link" data-action="metrics" aria-label="Repository insights for ${esc(i.repo)}">${icon("activity")}Insights</button><a class="primary" href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.repo)} issue #${i.number} on GitHub (opens in a new tab)">Open on GitHub ${icon("arrow-up-right")}</a></footer>`,
     true,
   );
   previewIssue = i;
+  const availability=el("liveAvailability"), captured=dialogVersion;
+  if(availability) void api("availability?"+new URLSearchParams({ref:issueRef(i)})).then(status=>{
+    if(!availability.isConnected||captured!==dialogVersion)return;
+    const changed=status.state!=="open"||status.assigned!==i.assigned;
+    availability.textContent=(changed?"Status changed · ":"")+ (status.state==="closed"?"Closed":status.assigned?"Assigned":"Open · Unassigned")+
+      " · Checked "+new Date(status.checkedAt).toLocaleTimeString()+
+      (Number.isInteger(status.linked?.count) ? " · "+status.linked.count+" open linked PRs" : " · PR status unavailable")+
+      (Array.isArray(status.linked?.claims) ? " · "+status.linked.claims.length+" claim signals" : " · Claim status unavailable");
+  }).catch(()=>{if(availability.isConnected&&captured===dialogVersion)availability.textContent="Live check unavailable. Indexed status may be out of date. Confirm on GitHub.";});
   for (const a of dialog.querySelectorAll(".markdown a")) {
     try {
       const url = new URL(a.getAttribute("href"), i.url);
