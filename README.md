@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/mergewise-header.svg" alt="MergeWise — Find issues worth your time." width="100%" />
+  <img src="docs/assets/mergewise-header.svg" alt="MergeWise M/W monogram — Find issues worth your time." width="100%" />
 </p>
 
 <p align="center">
