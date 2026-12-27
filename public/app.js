@@ -1,4 +1,4 @@
-import {normalizeActivity,updateActivity,personalizeIssues,contributionStates} from "/activity.mjs";
+import {normalizeActivity,updateActivity,contributionStates} from "/activity.mjs";
 import { request as apiRequest, finishLogin, startLogin, clearSession } from "/network.mjs";
 import {
   rankPersonalIssues,
@@ -1346,15 +1346,11 @@ el("retryRepos").onclick = () => {
 
 const statusLabels={"":"Not tracking",interested:"Interested",working:"Working on it",submitted:"PR submitted"};
 function activityControls(i,marked) {
+  if(!marked)return '';
   const row=normalizeActivity(profile.activity)[i.url]||{};
-  return `<details class="issue-actions"><summary>Personalize${marked?" & track":""}</summary>
-    <div class="feedback-actions" aria-label="Feedback for ${esc(i.title)}">
-      <button data-action="feedback" data-value="dismissed" aria-pressed="${row.feedback==='dismissed'}">Not interested</button>
-      <button data-action="feedback" data-value="seen" aria-pressed="${row.feedback==='seen'}">Already seen</button>
-      <button data-action="feedback" data-value="similar" aria-pressed="${row.feedback==='similar'}">More like this</button>
-    </div><p class="hint">Feedback shapes For You. More like this prioritizes this repository.</p>
-    ${marked?`<label>Contribution status <select data-track="status" aria-label="Contribution status for ${esc(i.title)}">${contributionStates.map(value=>`<option value="${value}" ${row.status===value?'selected':''}>${statusLabels[value]}</option>`).join('')}</select></label>
-    <label>Pull request link <input data-pr-url type="url" maxlength="250" placeholder="https://github.com/owner/repo/pull/123" value="${esc(row.prUrl||'')}" aria-label="Pull request link for ${esc(i.title)}"></label><button data-action="pr-link">Save PR link</button>`:'<p class="hint">Bookmark this issue to track your contribution.</p>'}</details>`;
+  return `<details class="issue-actions"><summary>Track contribution</summary>
+    <label>Contribution status <select data-track="status" aria-label="Contribution status for ${esc(i.title)}">${contributionStates.map(value=>`<option value="${value}" ${row.status===value?'selected':''}>${statusLabels[value]}</option>`).join('')}</select></label>
+    <label>Pull request link <input data-pr-url type="url" maxlength="250" placeholder="https://github.com/owner/repo/pull/123" value="${esc(row.prUrl||'')}" aria-label="Pull request link for ${esc(i.title)}"></label><button data-action="pr-link">Save PR link</button></details>`;
 }
 async function recordActivity(i,field,value) {
   const owner=me.user?.id, before=profile.activity;
@@ -1379,14 +1375,6 @@ el('list').addEventListener('change',async event=>{
   event.target.disabled=true;
   if(!await recordActivity(item,'status',event.target.value))render();
 });
-el('feedbackManager').onclick=()=>{
-  const records=Object.entries(normalizeActivity(profile.activity)).filter(([,row])=>row.feedback);
-  popup('<h2>Recommendation feedback</h2><p>Clear feedback to include an issue again in For You. Contribution status is preserved.</p>'+ (records.map(([url,row])=>`<div class="feedback-record"><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url.replace('https://github.com/',''))}</a><p>${esc({dismissed:'Not interested',seen:'Already seen',similar:'More like this'}[row.feedback])}</p><button data-clear-feedback="${esc(url)}">Clear feedback</button></div>`).join('')||'<p>No recommendation feedback yet.</p>'));
-  for(const button of el('detail').querySelectorAll('[data-clear-feedback]'))button.onclick=async()=>{
-    button.disabled=true;
-    if(await recordActivity({url:button.dataset.clearFeedback},'feedback',''))el('feedbackManager').onclick();else button.disabled=false;
-  };
-};
 function render() {
   if (current === "searches") return;
   el("count").textContent = profile.saved.length;
@@ -1397,7 +1385,7 @@ function render() {
   checkLinks(low ? data.filter((i) => i.assigned === 0) : data);
   const empty = low && data.length ? competitionSummary(data) : null;
   el("list").innerHTML =
-    (current === "forYou" ? personalizeIssues(data,profile.activity) : data)
+    data
       .map((i) => {
         const k=data.indexOf(i);
         if (low && competition(i) !== "clear") return "";
@@ -2025,11 +2013,10 @@ el("list").onclick = async (e) => {
   const i = (current === "saved" ? profile.saved : items)[
     e.target.closest("article").dataset.index
   ];
-  if(action==='feedback'||action==='pr-link') {
+  if(action==='pr-link') {
     const button=e.target.closest('button');button.disabled=true;
-    const value=action==='feedback'?button.dataset.value:e.target.closest('article').querySelector('[data-pr-url]').value.trim();
-    const row=normalizeActivity(profile.activity)[i.url];
-    await recordActivity(i,action==='feedback'?'feedback':'prUrl',action==='feedback'&&row?.feedback===value?'':value);
+    const value=e.target.closest('article').querySelector('[data-pr-url]').value.trim();
+    await recordActivity(i,'prUrl',value);
     if(button.isConnected)button.disabled=false;
     return;
   }

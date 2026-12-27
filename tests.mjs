@@ -226,7 +226,7 @@ test("MergeWise browser checks", async (t) => {
   ]);
   const b = await chromium.launch();
   t.after(() => b.close());
-  for(const width of [390,1280]) await t.test('feedback, tracking and repository guidance '+width,async()=>{
+  for(const width of [390,1280]) await t.test('tracking and repository guidance without personalization controls '+width,async()=>{
     const context=await b.newContext({viewport:{width,height:850}});const p=await context.newPage();p.setDefaultTimeout(5000);
     const issue={repo:'org/project',number:1,title:'React keyboard navigation',body:'React example',url:'https://github.com/org/project/issues/1',labels:['bug'],matches:['React'],date:'2026-12-27T00:00:00Z',assigned:0,comments:0,indexCheckedAt:Date.now()};
     let data={tech:['React'],saved:[issue],activity:{},prefs:{type:'All types',age:'0',sort:'Newest'},developer:{tech:['React'],type:'All types',age:'0',sort:'Newest'}};
@@ -241,10 +241,10 @@ test("MergeWise browser checks", async (t) => {
     await p.goto(host);await p.locator('.title').first().click();await p.getByText(/Status changed.*Closed/).waitFor();
     await p.locator('#repositoryGuide summary').click();await p.getByText('Contributing guidelines',{exact:true}).waitFor();
     assert.match(await p.locator('.setup-excerpt').innerText(),/npm ci/);assert.equal(await p.locator('#guideContent script').count(),0);
-    await p.locator('#close').click();await p.locator('#list article').first().locator('.issue-actions summary').click();
-    await p.getByRole('button',{name:'Not interested',exact:true}).first().click();
-    await p.locator('#forYou').click();await p.getByText('React second issue',{exact:true}).waitFor();assert.equal(await p.locator('.title').count(),1);
-    await p.locator('#feedbackManager').click();await p.getByRole('button',{name:'Clear feedback',exact:true}).click();await p.getByText('No recommendation feedback yet.').waitFor();await p.locator('#close').click();assert.equal(await p.locator('.title').count(),2);
+    await p.locator('#close').click();
+    assert.equal(await p.getByText('Personalize',{exact:true}).count(),0);
+    assert.equal(await p.locator('[data-action="feedback"]').count(),0);
+    assert.equal(await p.locator('#feedbackManager').count(),0);
     await p.locator('#saved').click();await p.locator('.issue-actions summary').click();await p.locator('[data-track]').selectOption('working');await p.locator('[data-track]').waitFor();
     assert.equal(data.activity[issue.url].status,'working');assert.equal(data.saved.length,1);assert.deepEqual(data.developer.tech,['React']);
     await p.locator('.issue-actions summary').click();await p.locator('[data-pr-url]').fill('https://github.com/org/project/pull/42');await p.getByRole('button',{name:'Save PR link',exact:true}).click();

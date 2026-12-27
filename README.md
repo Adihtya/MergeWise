@@ -129,9 +129,9 @@ Found a bug or have an idea? [Open an issue](https://github.com/Adihtya/MergeWis
   <a href="https://mergewise-307c7.web.app/">Find your next issue with MergeWise →</a>
 </p>
 
-### Recommendation feedback and contribution tracking
+### Contribution tracking
 
-Expand **Personalize** on an issue to select **Not interested**, **Already seen** or **More like this**. Hidden/seen issues are excluded from For You, and More like this prioritizes issues from the same repository within loaded recommendations. Clear feedback under **More tools → Recommendation feedback**. Feedback does not reserve issues or change search filters.
+Personalization feedback controls have been removed. Existing feedback no longer changes the For You feed.
 
 Bookmark an issue to track **Interested**, **Working on it** or **PR submitted**, with an optional GitHub PR URL. These are self-reported states. Guests save this data in their browser. Signed-in accounts sync per-issue records, preserving bookmarks, saved searches and developer defaults. Stale updates are rejected. Up to 500 issue records are retained per account/browser.
 
