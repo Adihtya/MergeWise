@@ -4,7 +4,7 @@ function searchable(item) {
   if (!indexedText.has(item)) indexedText.set(item,(item.title+" "+item.body).toLowerCase());
   return indexedText.get(item);
 }
-export function previewItems(pool, p, languages, now = Date.now()) {
+export function previewItems(pool, p, languages, now = Date.now(), limit = 8, offset = 0) {
   const words = (p.get("q") || "").toLowerCase().trim().split(/\s+/).filter(Boolean);
   const skills = p.getAll("tech").slice(0,5);
   const type = {Bug:"bug",Feature:"enhancement",Documentation:"documentation"}[p.get("type")];
@@ -23,5 +23,5 @@ export function previewItems(pool, p, languages, now = Date.now()) {
   }
   const sort = p.get("sort");
   const field = sort==="Updated"?"updated":"date";
-  return found.sort((a,b)=>sort==="Discussion"?a.comments-b.comments:Date.parse(b[field])-Date.parse(a[field])).slice(0,8);
+  return found.sort((a,b)=>sort==="Discussion"?a.comments-b.comments:Date.parse(b[field])-Date.parse(a[field])).slice(offset,offset+limit);
 }

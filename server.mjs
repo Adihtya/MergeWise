@@ -135,6 +135,39 @@ function issue(i) {
     url: i.html_url,
   };
 }
+let issueIndex;
+try { issueIndex=JSON.parse(await readFile(new URL("./data/issue-index.json",import.meta.url),"utf8")); }
+catch { issueIndex={updatedAt:0,repos:[],failed:[]}; }
+let indexCursor=0,indexRefreshing=false;
+setInterval(async()=>{
+  if(!process.env.RENDER || indexRefreshing || !issueIndex.repos.length)return;
+  indexRefreshing=true;
+  const slot=indexCursor++ % issueIndex.repos.length, old=issueIndex.repos[slot];
+  try {
+    const headers={"User-Agent":"MergeWise",Authorization:"Basic "+Buffer.from(id+":"+secret).toString("base64")};
+    const meta=await fetch("https://api.github.com/repos/"+old.repo,{headers,signal:AbortSignal.timeout(10000)});
+    if(!meta.ok)return;
+    const repository=await meta.json();
+    if(repository.private || repository.archived){issueIndex.repos[slot]={...old,items:[],stars:0};return;}
+    const response=await fetch("https://api.github.com/repos/"+old.repo+"/issues?state=open&sort=updated&per_page=50",{headers,signal:AbortSignal.timeout(10000)});
+    if(!response.ok)return;
+    const items=(await response.json()).filter(i=>!i.pull_request).map(i=>({...issue(i),body:(i.body||"").slice(0,1500),updated:i.updated_at,repo_language:repository.language}));
+    issueIndex.repos[slot]={...old,stars:repository.stargazers_count,language:repository.language,items};
+  }catch {}finally {indexRefreshing=false;}
+},30000).unref();
+async function indexedFeed(p,winter) {
+  const page=Math.min(1000,Math.max(1,Number(p.get("page"))||1));
+  const rows=issueIndex.repos.filter(r=>winter ? r.swoc && swocRepos.has(r.repo) : r.stars>=1000)
+    .filter(r=>!p.has("repo")||r.repo===p.get("repo")).flatMap(r=>r.items);
+  const query=new URLSearchParams(p);
+  if(p.get("mode")==="uncommented")query.set("free","1");
+  const filtered=p.get("mode")==="uncommented"?rows.filter(i=>i.comments===0):rows;
+  const items=previewItems(filtered,query,languages,Date.now(),21,(page-1)*20);
+  return {items:items.slice(0,20),more:items.length>20,indexed:true,updatedAt:issueIndex.updatedAt,
+    coverage:{repositories:issueIndex.repos.filter(r=>winter?r.swoc:r.stars>=1000).length,
+      issues:rows.length,failedRepositories:issueIndex.failed.length},
+    stale:Date.now()-issueIndex.updatedAt>3600000};
+}
 const previewPools = publicCache({maxEntries:2, fresh:180000, stale:900000, copyForReader: pool => pool});
 async function preview(p, winter) {
   const pool = await previewPools(winter ? "swoc" : "discover", async () => {
@@ -938,10 +971,14 @@ export async function handler(req, res) {
       });
       return send(stack);
     }
-    if (!s.user && p.get("preview") === "1" && p.get("page") === "1" &&
-        !p.has("repo") && !p.has("mode") && (path === "/search" || path === "/swoc/issues") &&
-        !(path === "/swoc/issues" && p.has("tech"))) {
-      return send(await preview(p,path === "/swoc/issues"));
+    if ((process.env.RENDER || process.env.MERGEWISE_INDEX === "1") && (path === "/search" || path === "/swoc/issues") && p.get("mode") !== "low") {
+      if(path === "/swoc/issues" && p.has("repo") && !swocRepos.has(p.get("repo"))) {
+        res.statusCode=400;return send({error:"Choose a repository from the official SWoC list."});
+      }
+      if(path === "/swoc/issues" && p.has("mode") && !["latest","uncommented"].includes(p.get("mode"))) {
+        res.statusCode=400;return send({error:"Invalid SWoC issue filter."});
+      }
+      return send(await indexedFeed(p,path === "/swoc/issues"));
     }
     if (path === "/swoc") return send(swoc);
     if (path === "/swoc/issues") {

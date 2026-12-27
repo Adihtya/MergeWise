@@ -1510,6 +1510,10 @@ async function load(next = false, alreadySaved = false) {
       el("coverage").hidden = false;
       el("list").innerHTML = '<div class="message">Could not verify qualifying repositories.</div>';
     }
+    if (r.indexed) {
+      el("coverage").hidden=false;
+      el("coverage").textContent="Searching "+r.coverage.issues+" indexed issues across "+r.coverage.repositories+" repositories. Updated "+new Date(r.updatedAt).toLocaleString()+". Coverage is sampled and may omit issues.";
+    }
     if (r.preview || (!items.length && r.more && !r.retryAt)) {
       const scope = current === "swoc" ? "SWOC" : "repositories with 1,000+ stars";
       el("coverage").textContent = r.preview

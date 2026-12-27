@@ -5621,3 +5621,18 @@ test("cache saturation is retryable overload rather than a bad gateway",async()=
   finish([]);
   await first;
 });
+
+test("public index has bounded public rows, star eligibility and stable pagination",async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const snapshot=JSON.parse(await readFile('data/issue-index.json'));
+ assert.ok(snapshot.repos.length>190);
+ const rows=snapshot.repos.filter(r=>r.stars>=1000).flatMap(r=>r.items);
+ const p=new URLSearchParams();
+ const first=previewItems(rows,p,[],Date.now(),20,0);
+ const second=previewItems(rows,p,[],Date.now(),20,20);
+ assert.equal(first.length,20);assert.equal(second.length,20);
+ assert.ok(!first.some(i=>second.some(j=>i.url===j.url)));
+ p.set('free','1');p.set('type','Bug');
+ assert.ok(previewItems(rows,p,[],Date.now(),100).every(i=>i.assigned===0&&i.labels.some(l=>l.toLowerCase()==='bug')));
+ assert.ok(rows.every(i=>i.body.length<=1500&&i.url.startsWith('https://github.com/')));
+});
