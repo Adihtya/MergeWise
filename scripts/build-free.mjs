@@ -20,6 +20,8 @@ for (const file of [
   "index.html",
   "app.js",
   "style.css",
+  "logo.svg",
+  "favicon.svg",
   "highlight.js",
   "network.mjs",
 ])

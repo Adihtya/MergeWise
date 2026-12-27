@@ -2079,3 +2079,7 @@ dialog { box-shadow:0 24px 80px #10251c26; }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { transition:none!important; animation:none!important; scroll-behavior:auto!important; }
 }
+
+/* MergeWise negative-space monogram; keep its silhouette on every surface. */
+.brand .brand-mark { color:var(--green); flex:none; border-radius:0; box-shadow:none; }
+@media(max-width:760px) { .brand .brand-mark { width:36px; height:32px; } }

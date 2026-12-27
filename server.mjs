@@ -515,6 +515,8 @@ const files = {
   "/": ["public/index.html", "text/html"],
   "/app.js": ["public/app.js", "text/javascript"],
   "/style.css": ["public/style.css", "text/css"],
+  "/logo.svg": ["public/logo.svg", "image/svg+xml"],
+  "/favicon.svg": ["public/favicon.svg", "image/svg+xml"],
   "/markdown.js": [
     "node_modules/markdown-it/dist/browser/markdown-it.umd.min.js",
     "text/javascript",
