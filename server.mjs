@@ -1,3 +1,4 @@
+import {issueURL,validateTech,validatePreferences,validateBookmark,readJSON,securityHeaders,createLimiter} from "./security.mjs";
 import {normalizeActivity,updateActivity} from "./activity.mjs";
 import {collectBalancedIssues} from "./balanced-issues.mjs";
 import {previewItems} from "./preview.mjs";
@@ -533,6 +534,9 @@ const files = {
   "/highlight.js": ["public/highlight.js", "text/javascript"],
 };
 
+const requestLimits=createLimiter();
+const readRoutes=new Set(['/health','/login','/callback','/me','/repository-guide','/availability','/detect','/search','/swoc','/swoc/issues','/insights']);
+const writeRoutes=new Set(['/session','/logout','/linked','/profile','/issue']);
 export async function handler(req, res) {
   if (req.rawBody && !req.__mergewiseBody) {
     const { Readable } = await import("node:stream");
@@ -541,9 +545,11 @@ export async function handler(req, res) {
     req.setEncoding = body.setEncoding.bind(body);
     req.__mergewiseBody = true;
   }
-  const url = new URL(req.url, origin),
-    path = url.pathname,
-    p = url.searchParams;
+  securityHeaders(res,backendOrigin.startsWith('https:'));
+  if(typeof req.url!=='string'||req.url.length>8192){res.statusCode=414;res.end('Request URL too long.');return;}
+  let url;
+  try{url=new URL(req.url,origin);}catch{res.statusCode=400;res.end('Invalid request URL.');return;}
+  const path=url.pathname,p=url.searchParams;
   const send = (x) => {
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify(x));
@@ -555,7 +561,7 @@ export async function handler(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader(
     "Content-Security-Policy",
-    "default-src 'self'; img-src 'self' https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+    "default-src 'self'; img-src 'self' https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
   );
   if (splitHost && req.headers.origin) {
     res.setHeader("Vary", "Origin");
@@ -579,6 +585,16 @@ export async function handler(req, res) {
     }
   }
   try {
+    const file=Object.hasOwn(files,path);
+    if(!file&&!readRoutes.has(path)&&!writeRoutes.has(path)){res.statusCode=404;return send({error:'Not found'});}
+    const allowed=file||path==='/health'?['GET','HEAD']:writeRoutes.has(path)?['POST']:['GET'];
+    if(!allowed.includes(req.method)){res.statusCode=405;res.setHeader('Allow',allowed.join(', '));return send({error:'Method not allowed.'});}
+    const client=req.socket?.remoteAddress||'unknown';
+    if(!file&&path!=='/health')requestLimits.check('edge:'+client,5000);
+    if(['/login','/callback','/session'].includes(path))requestLimits.check('auth:'+client,300);
+    if(req.method==='POST' && req.headers.origin!==origin)throw Object.assign(Error('Origin not allowed.'),{localStatus:403});
+    const bodyLimit=path==='/profile'?262144:path==='/linked'?12000:path==='/session'?1024:4096;
+    if(req.method==='POST' && Number(req.headers['content-length'])>bodyLimit)throw Object.assign(Error('Request too large.'),{localStatus:413});
     if (path === "/health") return send({ ok: true });
     if (Object.hasOwn(files, path)) {
       const [file, mime] = files[path];
@@ -599,11 +615,13 @@ export async function handler(req, res) {
     )?.[1];
     const storedSession = await store.getSession(sid);
     const s = storedSession?.kind === "handoff" ? {} : storedSession || {};
+    if(['/repository-guide','/availability','/detect','/insights','/linked','/issue'].includes(path))requestLimits.check('cost:'+(s.user?.id||client),s.user?120:300);
+    if(path==='/profile' && s.user)requestLimits.check('write:'+s.user.id,120);
     async function session(obj) {
       const k = key();
       await store.replaceSession(sid, k, {
         ...obj,
-        until: Date.now() + 86400000,
+        until: Date.now() + (obj.state ? 600000 : 86400000),
       });
       res.setHeader(
         "Set-Cookie",
@@ -639,6 +657,7 @@ export async function handler(req, res) {
         await fetch("https://github.com/login/oauth/access_token", {
           method: "POST",
           headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(10000),
           body: new URLSearchParams({
             client_id: id,
             client_secret: secret,
@@ -652,6 +671,7 @@ export async function handler(req, res) {
         token,
         user: { id: key() },
       });
+      if(!Number.isSafeInteger(uid)||uid<=0||typeof login!=="string"||!/^[-\w]{1,100}$/.test(login))throw Error("Invalid GitHub identity.");
       if (splitHost) {
         const handoff = key();
         await store.replaceSession(undefined, handoff, {
@@ -667,19 +687,7 @@ export async function handler(req, res) {
       if (req.headers.origin !== origin)
         throw Object.assign(Error("Open " + origin + " to save changes."), { localStatus: 403 });
       if (path === "/session" && splitHost) {
-        let body = "";
-        for await (const chunk of req) {
-          body += chunk;
-          if (body.length > 1024) {
-            res.statusCode = 413;
-            return send({ error: "Request too large" });
-          }
-        }
-        let payload;
-        try { payload = JSON.parse(body); } catch {
-          res.statusCode = 400;
-          return send({ error: "Invalid sign-in request" });
-        }
+        const payload = await readJSON(req,1024);
         const { code, verifier } = payload || {};
         const { createHash } = await import("node:crypto");
         const handoff = typeof code === "string" && /^[a-f0-9]{64}$/.test(code) && await store.getSession(code);
@@ -697,6 +705,7 @@ export async function handler(req, res) {
       }
       if (path === "/logout") {
         await store.deleteSession(sid);
+        res.setHeader("Set-Cookie","__session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"+(backendOrigin.startsWith("https:")?"; Secure":""));
         return send({});
       }
       if (path === "/linked") {
@@ -704,15 +713,7 @@ export async function handler(req, res) {
           res.statusCode = 401;
           return send({ error: "Sign in to check pull requests." });
         }
-        let body = "";
-        for await (const chunk of req) {
-          body += chunk;
-          if (body.length > 12000) {
-            res.statusCode = 413;
-            return send({ error: "Too many issues." });
-          }
-        }
-        const refs = JSON.parse(body);
+        const refs = await readJSON(req,12000);
         if (
           !Array.isArray(refs) ||
           !refs.length ||
@@ -735,18 +736,7 @@ export async function handler(req, res) {
           throw Object.assign(Error(error), { localStatus: status, code });
         };
         if (!s.user) return fail(401, "Sign in again to sync.", "signed-out");
-        let data = "";
-        req.setEncoding("utf8");
-        for await (const c of req) {
-          data += c;
-          if (data.length > 2000000) return fail(413, "Profile too large");
-        }
-        let change;
-        try {
-          change = JSON.parse(data);
-        } catch {
-          return fail(400, "Invalid JSON body.");
-        }
+        const change = await readJSON(req,262144);
         if (!change || typeof change !== "object" || Array.isArray(change))
           return fail(400, "Invalid profile update.");
         if (change.account !== s.user.id)
@@ -790,17 +780,18 @@ export async function handler(req, res) {
           }
           if (change.action === "bookmark") {
             const { url, issue } = change;
-            if (typeof url !== "string" || (issue && issue.url !== url))
+            if (!issueURL(url) || (issue && (issue.url !== url || !validateBookmark(issue))))
               return fail(400, "Invalid bookmark.");
             profile.saved = profile.saved.filter((i) => i.url !== url);
-            if (issue) profile.saved.unshift(issue);
+            if (issue) { if(profile.saved.length>=200)return fail(400,"Bookmark limit reached (200)."); profile.saved.unshift(issue); }
           } else if (
             change.action === "search" ||
             change.action === "developer"
           ) {
-            if (!Array.isArray(change.tech) || !change.prefs)
+            if (!validateTech(change.tech) || !validatePreferences(change.prefs))
               return fail(400, "Invalid preferences.");
             if (change.action === "developer") {
+              if(change.developer!==null&&!validatePreferences(change.developer,true))return fail(400,"Invalid developer profile.");
               if (
                 JSON.stringify(change.previous) !==
                 JSON.stringify(profile.developer ?? null)
@@ -930,21 +921,7 @@ export async function handler(req, res) {
         res.setHeader("Allow", "POST");
         return send({ error: "Method not allowed." });
       }
-      let body = "";
-      for await (const chunk of req) {
-        body += chunk;
-        if (body.length > 4096) {
-          res.statusCode = 413;
-          return send({ error: "Request too large." });
-        }
-      }
-      let data;
-      try {
-        data = JSON.parse(body);
-      } catch {
-        res.statusCode = 400;
-        return send({ error: "Invalid JSON body." });
-      }
+      const data = await readJSON(req,4096);
       const ref = data?.ref;
       if (!validIssue(ref) || ref.includes("..")) {
         res.statusCode = 400;
@@ -1021,6 +998,7 @@ export async function handler(req, res) {
         insights: repoInsights,
       });
     }
+    if (path === "/detect" && !s.user) { res.statusCode=401; return send({error:"Sign in to detect technologies."}); }
     if (path === "/detect" && s.user) {
       const stack = await cached(s.user.id + "/detect", 1800000, async () => {
         const repos = await github(
@@ -1149,7 +1127,7 @@ export async function handler(req, res) {
       return send({error:e.message,retryAt:e.retryAt});
     }
     res.statusCode = e.localStatus || 502;
-    send({ error: e.message, ...(e.code ? { code: e.code } : {}) });
+    send({ error: e.localStatus ? e.message : "Request could not be completed. Try again.", ...(e.localStatus && e.code ? { code: e.code } : {}) });
   }
 }
 if (
@@ -1157,6 +1135,6 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   http
-    .createServer(handler)
+    .createServer({requestTimeout:30000,headersTimeout:10000,maxHeaderSize:16384},handler)
     .listen(PORT, process.env.HOST || "127.0.0.1", () => console.log(origin));
 }

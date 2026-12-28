@@ -399,7 +399,7 @@ function normalizeStoredProfile(raw, issues = []) {
   if (Array.isArray(raw.saved))
     out.saved = raw.saved.filter(
       (item) =>
-        item && typeof item === "object" && typeof item.url === "string",
+        item && typeof item === "object" && typeof item.url === "string" && /^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/issues\/[1-9]\d*$/.test(item.url) && !item.url.includes(".."),
     );
   else if (raw.saved !== undefined)
     issues.push("Saved bookmarks were unreadable and were ignored.");

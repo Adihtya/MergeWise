@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "test": "node --test tests.mjs storage.test.mjs swoc.test.mjs public-cache.test.mjs",
+    "test": "node --test tests.mjs storage.test.mjs swoc.test.mjs public-cache.test.mjs security.test.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
     "test:firestore": "node --test firestore-emulator.test.mjs",
     "build:hosting": "node scripts/build-free.mjs",

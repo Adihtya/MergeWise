@@ -52,11 +52,16 @@ const config = JSON.parse(await readFile("firebase.json", "utf8"));
 const csp =
   "default-src 'self'; connect-src 'self' " +
   backend +
-  "; img-src 'self' https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
+  "; img-src 'self' https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'";
 config.hosting.headers[0].headers.push({
   key: "Content-Security-Policy",
   value: csp,
 });
+config.hosting.headers[0].headers.push(
+  {key:'X-Frame-Options',value:'DENY'},
+  {key:'Permissions-Policy',value:'camera=(), microphone=(), geolocation=()'},
+  {key:'Strict-Transport-Security',value:'max-age=31536000'}
+);
 config.hosting.predeploy = [];
 await writeFile(
   ".firebase-build/firebase.spark.json",

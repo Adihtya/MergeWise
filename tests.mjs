@@ -3787,7 +3787,7 @@ test("GitHub login, state validation, session and logout", async (t) => {
         return Response.json({access_token:"fake-token"});
       if (url === "https://api.github.com/user" &&
           options.headers.Authorization === "Bearer fake-token")
-        return Response.json({login:"demo", id: -1});
+        return Response.json({login:"demo", id: 999999991});
       if (url === "https://api.github.com/users/demo/repos?sort=pushed&per_page=100")
         return Response.json([{full_name:"demo/web",size:1,language:"TypeScript"}]);
       if (url === "https://api.github.com/users/demo/repos?sort=pushed&per_page=100&stars:>=1000")
@@ -3915,7 +3915,7 @@ test("GitHub login, state validation, session and logout", async (t) => {
     },
   );
   const me = async () => (await get("/me", active)).json();
-  assert.deepEqual((await me()).user, { login: "demo", id: -1 });
+  assert.deepEqual((await me()).user, { login: "demo", id: 999999991 });
   await t.test(
     "two isolated browser sessions merge bookmarks and reject stale profile edits",
     async (t) => {
@@ -4350,7 +4350,7 @@ test("GitHub login, state validation, session and logout", async (t) => {
   await t.test('activity API preserves bookmarks and defaults and rejects stale writes',async()=>{
     const before=(await me()).profile;
     const url='https://github.com/org/project/issues/123';
-    const change={action:'activity',account:-1,url,field:'feedback',value:'similar',previous:{feedback:'',status:'',prUrl:'',updatedAt:''}};
+    const change={action:'activity',account:999999991,url,field:'feedback',value:'similar',previous:{feedback:'',status:'',prUrl:'',updatedAt:''}};
     const send=change=>fetch(origin+'/profile',{method:'POST',headers:{origin,cookie:active,'Content-Type':'application/json'},body:JSON.stringify(change)});
     const response=await send(change);assert.equal(response.status,200);assert.equal((await response.json()).activity[url].feedback,'similar');
     assert.equal((await send(change)).status,409);
@@ -4488,7 +4488,7 @@ test("issue endpoint validates refs and surfaces missing issues, errors, partial
   assert.equal((await post({ ref: "org/demo#5" })).status, 404);
   const failed = await post({ ref: "org/demo#3" });
   assert.equal(failed.status, 502);
-  assert.match((await failed.json()).error, /unavailable \(500\)/);
+  assert.match((await failed.json()).error, /Request could not be completed/);
   const partial = await fetch(origin + "/insights?repo=org%2Fpartial");
   assert.equal(partial.status, 200);
   const partialBody = await partial.json();
