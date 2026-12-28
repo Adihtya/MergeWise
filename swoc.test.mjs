@@ -67,11 +67,13 @@ test('official SWOC catalog, bounded issue queries and responsive navigation',as
   assert.equal(searches.length,1);
   await page.locator('#chips').getByRole('button',{name:'JavaScript',exact:true}).click();
   assert.equal(await page.locator('#chips').getByRole('button',{name:'Python',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.locator('#issueFilters summary').click();
   await page.locator('#type').selectOption('Bug');
   await page.locator('#age').selectOption('7');
   await page.locator('#sort').selectOption('Updated');
   await page.locator('#list').getByText('SWOC fixture 1',{exact:true}).first().waitFor();
   const insightsRequest=page.waitForRequest(r=>r.url().includes('/insights?') && r.url().includes('metrics=response'));
+  await page.locator('#maintainerFilters summary').click();
   await page.locator('#response').selectOption('24');
   await insightsRequest;
   await page.locator('#response').selectOption('');

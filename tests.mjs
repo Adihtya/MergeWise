@@ -701,13 +701,13 @@ test("MergeWise browser checks", async (t) => {
         return r.fulfill({
           json: [
             {
-              count: 1,
+              count: 1, incomplete: true,
               pulls: [
                 {
                   number: 7,
                   title: "Fix <button>",
                   url: "https://github.com/org/demo/pull/7",
-                  isDraft: true,
+                  isDraft: true, referenced: true,
                 },
               ],
             },
@@ -730,10 +730,11 @@ test("MergeWise browser checks", async (t) => {
       await p.goto(host);
       await p.getByText("No open linked PRs").waitFor();
       await p.getByText("Linked PRs unavailable").waitFor();
+      await p.getByText("At least 1 open linked PR →",{exact:true}).waitFor();
       await p.click(".hasPull");
       assert.equal(
         await p.innerText(".pullDetail a"),
-        "#7 · Draft · Fix <button>",
+        "#7 · Referenced · Draft · Fix <button>",
       );
       assert.equal(
         await p.getAttribute(".pullDetail a", "href"),
@@ -3806,7 +3807,7 @@ test("GitHub login, state validation, session and logout", async (t) => {
         return Response.json({message:"secondary rate limit"},{status:429,headers:{"retry-after":"90"}});
       }
       if(url==="https://api.github.com/graphql" && options.method==="POST" && options.headers.Authorization==="Bearer fake-token" && JSON.parse(options.body).query.includes("includeClosedPrs:false"))
-        return Response.json({data:{r0:{issue:{closedByPullRequestsReferences:{totalCount:0,nodes:[]}}}}});
+        return Response.json({data:{r0:{issue:{timelineItems: {nodes:[],pageInfo:{hasPreviousPage:false}}, closedByPullRequestsReferences:{totalCount:0,nodes:[]}}}}});
       throw Error("Unexpected GitHub request");
     };
   `;
@@ -4399,7 +4400,7 @@ test("issue endpoint validates refs and surfaces missing issues, errors, partial
           return Response.json({errors: [{message: "wrong query"}]});
         return Response.json({data: {r0: {issue: {
           comments: {nodes: [{author: {__typename: "User", login: "alex"}, createdAt: new Date().toISOString(), url: "https://github.com/org/demo/issues/1#issuecomment-1", body: "/claim", isMinimized: false}]},
-          closedByPullRequestsReferences: {totalCount: 1, nodes: [{number: 9, title: "Fix it", url: "https://github.com/org/demo/pull/9", state: "OPEN", isDraft: false}]}
+          timelineItems: {nodes:[],pageInfo:{hasPreviousPage:false}}, closedByPullRequestsReferences: {totalCount: 1, nodes: [{number: 9, title: "Fix it", url: "https://github.com/org/demo/pull/9", state: "OPEN", isDraft: false}]}
         }}}});
       }
       if (url.startsWith("https://api.github.com/repos/org/partial/issues?"))
@@ -4909,7 +4910,7 @@ test("PR batches preserve partial errors without marking unchecked issues clear"
   };
   const entry = (nodes) => ({
     issue: {
-      closedByPullRequestsReferences: { totalCount: nodes.length, nodes },
+      timelineItems: {nodes:[],pageInfo:{hasPreviousPage:false}}, closedByPullRequestsReferences: { totalCount: nodes.length, nodes },
     },
   });
   const result = await linkedPRs(
@@ -5010,7 +5011,7 @@ test("ignore stale, quoted, automated, minimized and negative comments", () => {
 test("partial GitHub errors preserve the independent PR or comment signal", async () => {
   const issue = {
     comments: { nodes: [comment("/claim")] },
-    closedByPullRequestsReferences: { totalCount: 0, nodes: [] },
+    timelineItems: {nodes:[],pageInfo:{hasPreviousPage:false}}, closedByPullRequestsReferences: { totalCount: 0, nodes: [] },
   };
   const results = await linkedPRs(
     ["org/demo#1", "org/demo#2"],
@@ -5807,4 +5808,36 @@ test('guest repository guides authenticate only public repository documentation 
  const headers=[];const client=githubClient(async(url,options)=>{headers.push(options.headers.Authorization);return Response.json({});},Date.now,'Basic public-app');
  for(const path of ['repos/org/repo/readme','repos/org/repo/community/profile','user','repos/org/repo/issues/1'])await client(path,{});
  assert.deepEqual(headers,['Basic public-app','Basic public-app',undefined,undefined]);
+});
+
+test('linked PRs combine closing links and timeline references conservatively', async()=>{
+  const pr={number:81,title:'Fix the issue',url:'https://github.com/other/project/pull/81',state:'OPEN',isDraft:true};
+  const base=(closing=[],sources=[],previous=false)=>({issue:{
+    closedByPullRequestsReferences:{totalCount:closing.length,nodes:closing},
+    timelineItems:{pageInfo:{hasPreviousPage:previous},nodes:sources.map(source=>({source}))},
+    comments:{nodes:[]},
+  }});
+  const data={
+    r0:base([],[{...pr,__typename:'PullRequest'}]),
+    r1:base([pr],[{...pr,__typename:'PullRequest'},{...pr,__typename:'PullRequest'}]),
+    r2:base([],[{__typename:'Issue',number:81,url:'https://github.com/other/project/issues/81'}, {...pr,__typename:'PullRequest',state:'CLOSED'},{...pr,__typename:'PullRequest',state:'MERGED'}]),
+    r3:base([],[],true),
+    r4:base([],[{...pr,__typename:'PullRequest'}],true),
+    r5:base(),
+    r6:base([],[{...pr,__typename:'PullRequest',url:'https://example.com/pull/81'}]),
+    r7:base([pr]),
+    r8:base(),
+  };
+  delete data.r5.issue.timelineItems;
+  data.r7.issue.closedByPullRequestsReferences.totalCount=2;
+  const result=await linkedPRs(Object.keys(data).map((_,i)=>'org/repo#'+(i+1)),async query=>{
+    assert.match(query,/timelineItems\(last:50, itemTypes:\[CROSS_REFERENCED_EVENT\]\)/);
+    return {data,errors:[{path:['r8','issue','timelineItems']}]};
+  });
+  assert.deepEqual(result[0].pulls,[{...pr,referenced:true}]);
+  assert.equal(result[1].count,1);assert.equal(result[1].pulls[0].referenced,undefined);
+  assert.equal(result[2].count,0);
+  for(const i of [3,5,6,8])assert.equal(result[i].count,null);
+  assert.equal(result[4].count,1);assert.equal(result[4].incomplete,true);
+  assert.equal(result[7].count,1);assert.equal(result[7].incomplete,true);
 });

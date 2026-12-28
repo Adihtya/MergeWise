@@ -1155,10 +1155,10 @@ function prLabel(ref, detail = false) {
     );
   if (!links.count) return "No open linked PRs";
   const label =
-    links.count + " open linked PR" + (links.count === 1 ? "" : "s");
+    (links.incomplete ? "At least " : "") + links.count + " open linked PR" + (links.count === 1 ? "" : "s");
   if (!detail)
     return `<button class="hasPull" data-action="preview" aria-label="${label} for ${esc(ref)}">${label} →</button>`;
-  return `<strong>${label}</strong>${links.pulls.map((pr) => `<a target="_blank" rel="noopener" href="${esc(pr.url)}">#${pr.number} · ${pr.isDraft ? "Draft · " : ""}${esc(pr.title)}</a>`).join("")}${links.count > links.pulls.length ? "Showing the first five. See GitHub for all links." : ""}`;
+  return `<strong>${label}</strong>${links.pulls.map((pr) => `<a target="_blank" rel="noopener" href="${esc(pr.url)}">#${pr.number} · ${pr.referenced ? "Referenced · " : ""}${pr.isDraft ? "Draft · " : ""}${esc(pr.title)}</a>`).join("")}${links.incomplete ? "Some PR activity could not be checked. More links may exist." : links.count > links.pulls.length ? "Showing the first five. See GitHub for all links." : ""}<span class="hint">Includes closing links and recent PR references. Referenced PRs may be related work rather than a fix.</span>`;
 }
 function checkLinks(data) {
   if (!me.user) return;
