@@ -1160,6 +1160,22 @@ function prLabel(ref, detail = false) {
     return `<button class="hasPull" data-action="preview" aria-label="${label} for ${esc(ref)}">${label} →</button>`;
   return `<strong>${label}</strong>${links.pulls.map((pr) => `<a target="_blank" rel="noopener" href="${esc(pr.url)}">#${pr.number} · ${pr.referenced ? "Referenced · " : ""}${pr.isDraft ? "Draft · " : ""}${esc(pr.title)}</a>`).join("")}${links.incomplete ? "Some PR activity could not be checked. More links may exist." : links.count > links.pulls.length ? "Showing the first five. See GitHub for all links." : ""}<span class="hint">Includes closing links and recent PR references. Referenced PRs may be related work rather than a fix.</span>`;
 }
+function commentLabel(ref, snapshot) {
+  const check = linkChecks.get(ref);
+  if (Number.isInteger(check?.result?.comments)) return String(check.result.comments);
+  if (check?.pending) return "…";
+  return snapshot ? snapshot + " cached" : "Check comments";
+}
+function updateActivityNodes(ref) {
+  for (const node of document.querySelectorAll("[data-comment-ref]")) {
+    if (node.dataset.commentRef === ref)
+      node.textContent = commentLabel(ref, Number(node.dataset.snapshot));
+  }
+  for (const node of document.querySelectorAll("[data-pull-ref]")) {
+    if (node.dataset.pullRef === ref)
+      node.innerHTML = pullStatus(ref, node.classList.contains("pullDetail"));
+  }
+}
 function checkLinks(data) {
   if (!me.user) return;
   const now = Date.now();
@@ -1173,23 +1189,17 @@ function checkLinks(data) {
       linkChecks.set(ref, { pending: true, until: Infinity });
     const finish = (results, error) => {
       batch.forEach((ref, index) => {
+        if (!linkChecks.get(ref)?.pending) return;
         const result = results[index];
         linkChecks.set(ref, {
           result,
           error,
-          until: Date.now() + (result ? 120000 : 30000),
+          until: Date.now() + 30000,
         });
       });
       if (lowCompetition() && items.some((i) => batch.includes(issueRef(i))))
         render();
-      for (const node of document.querySelectorAll("[data-pull-ref]")) {
-        const ref = node.dataset.pullRef;
-        if (batch.includes(ref))
-          node.innerHTML = pullStatus(
-            ref,
-            node.classList.contains("pullDetail"),
-          );
-      }
+      batch.forEach(updateActivityNodes);
     };
     api("linked", batch).then(
       (results) => finish(results),
@@ -1197,6 +1207,19 @@ function checkLinks(data) {
     );
   }
 }
+
+// Recheck visible cards when returning from GitHub or leaving the feed open.
+function refreshVisibleActivity() {
+  if (document.hidden || !me.user || current === "gsoc" || current === "searches") return;
+  const data = current === "saved" ? profile.saved : items;
+  const visible = [...document.querySelectorAll("#list article[data-index]")].filter(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.bottom > 0 && rect.top < innerHeight;
+  }).map(node => data[node.dataset.index]).filter(Boolean);
+  if (visible.length) checkLinks(visible);
+}
+document.addEventListener("visibilitychange", refreshVisibleActivity);
+setInterval(refreshVisibleActivity, 30000);
 
 function lowCompetition() {
   return (
@@ -1411,7 +1434,7 @@ function render() {
         const issueLabel = `${esc(i.repo)} #${i.number} ${esc(i.title)}`;
         return `<article data-index="${k}"><div class="repo row"><img alt="" loading="lazy" decoding="async" width="22" height="22" src="https://avatars.githubusercontent.com/${esc(i.repo.split("/")[0])}?s=48"><span>${esc(i.repo)} <span class="issue-number">#${i.number}</span></span><button class="right ${marked ? "marked" : ""}" data-action="save" aria-label="${marked ? "Remove bookmark" : "Save issue"}: ${issueLabel}">${icon("bookmark")}</button></div>
  <button class="title" data-action="preview">${esc(i.title)}</button>${reason}${speed ? `<div class="reason">Medians · ${speed.matches.get(i.repo)}</div>` : ""}${explanationBtn}<div class="tags">${me.user ? `<span class="pullBadge" data-pull-ref="${esc(issueRef(i))}">${pullStatus(issueRef(i))}</span>` : ""}${compactTags}</div>
- <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}${i.comments}</span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics" aria-label="Repository insights for ${esc(i.repo)} (issue #${i.number})">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.repo)} issue #${i.number} on GitHub (opens in a new tab)">GitHub ${icon("arrow-up-right")}</a></div>
+ <div class="meta"><span>${icon("clock")}${ago(i.date)}</span><span>${icon("message-square")}<span data-comment-ref="${esc(issueRef(i))}" data-snapshot="${Number(i.comments)}">${commentLabel(issueRef(i), i.comments)}</span></span><span>${icon("user-round")}${i.assigned ? "Assigned" : "Unassigned"}</span><button class="link right" data-action="metrics" aria-label="Repository insights for ${esc(i.repo)} (issue #${i.number})">${icon("activity")}Insights</button><a href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open ${esc(i.repo)} issue #${i.number} on GitHub (opens in a new tab)">GitHub ${icon("arrow-up-right")}</a></div>
  ${i.searchReasons?.length ? `<p class="reason">${esc(i.searchReasons.join(" · "))}</p>` : ""}
  ${activityControls(i,marked)}
  <p class="hint freshness">${freshness}</p><div class="explanation-section" hidden></div></article>`;
@@ -2014,10 +2037,18 @@ async function showDetails(i) {
   const availability=el("liveAvailability"), captured=dialogVersion;
   if(availability) void api("availability?"+new URLSearchParams({ref:issueRef(i)})).then(status=>{
     if(!availability.isConnected||captured!==dialogVersion)return;
+    const ref = issueRef(i);
+    const previous = linkChecks.get(ref)?.result;
+    if (!previous?.checkedAt || status.checkedAt >= previous.checkedAt) {
+      const result = {...status.linked, comments:status.linked?.comments ?? status.comments, checkedAt:status.checkedAt};
+      linkChecks.set(ref, {result, until:Date.now()+30000});
+      updateActivityNodes(ref);
+      if (lowCompetition()) render();
+    }
     const changed=status.state!=="open"||status.assigned!==i.assigned;
     availability.textContent=(changed?"Status changed · ":"")+ (status.state==="closed"?"Closed":status.assigned?"Assigned":"Open · Unassigned")+
       " · Checked "+new Date(status.checkedAt).toLocaleTimeString()+
-      (Number.isInteger(status.linked?.count) ? " · "+status.linked.count+" open linked PRs" : " · PR status unavailable")+
+      (Number.isInteger(status.comments) ? " · "+status.comments+" comments" : "")+
       (Array.isArray(status.linked?.claims) ? " · "+status.linked.claims.length+" claim signals" : " · Claim status unavailable");
   }).catch(()=>{if(availability.isConnected&&captured===dialogVersion)availability.textContent="Live check unavailable. Indexed status may be out of date. Confirm on GitHub.";});
   for (const a of dialog.querySelectorAll(".markdown a")) {

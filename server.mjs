@@ -151,11 +151,15 @@ if(process.env.MERGEWISE_STORAGE === "firestore") {
 }
 const {saveIssueRepository}=await import("./issue-index-store.mjs");
 let indexRows;
+// Resume with the least recently checked repositories after a free-host restart.
+const refreshOrder = issueIndex.repos.map((_,i)=>i);
+const lastCheck = i => issueIndex.repos[i].updatedAt || issueIndex.updatedAt;
+refreshOrder.sort((a,b)=>lastCheck(a)-lastCheck(b));
 let indexCursor=0,indexRefreshing=false;
 setInterval(async()=>{
   if(!process.env.RENDER || indexRefreshing || !issueIndex.repos.length)return;
   indexRefreshing=true;
-  const slot=indexCursor++ % issueIndex.repos.length, old=issueIndex.repos[slot];
+  const slot=refreshOrder[indexCursor++ % refreshOrder.length], old=issueIndex.repos[slot];
   try {
     const headers={"User-Agent":"MergeWise",Authorization:"Basic "+Buffer.from(id+":"+secret).toString("base64")};
     const meta=await fetch("https://api.github.com/repos/"+old.repo,{headers,signal:AbortSignal.timeout(10000)});
@@ -176,7 +180,7 @@ setInterval(async()=>{
     if(indexDb)await saveIssueRepository(indexDb,next);
     issueIndex.repos[slot]=next;indexRows=undefined;
   }catch {}finally {indexRefreshing=false;}
-},30000).unref();
+},10000).unref();
 async function indexedFeed(p,winter) {
   const page=Math.min(1000,Math.max(1,Number(p.get("page"))||1));
   indexRows ??= {
@@ -724,7 +728,7 @@ export async function handler(req, res) {
           return send({ error: "Invalid issue references." });
         }
         return send(
-          await cached(s.user.id + "/linked/" + refs.join(","), 120000, () =>
+          await cached(s.user.id + "/linked/" + refs.join(","), 30000, () =>
             linkedPRs(refs, (query) =>
               requestGitHub("graphql", s, undefined, query),
             ),
@@ -912,7 +916,7 @@ export async function handler(req, res) {
         }
         if(raw.pull_request)throw Error("Reference is a pull request");
         const links=s.token?await linkedPRs([ref],query=>requestGitHub("graphql",s,undefined,query)).catch(()=>null):null;
-        return {state:raw.state,assigned:raw.assignees?.length||0,checkedAt:Date.now(),linked:links?.[0]||null};
+        return {state:raw.state,comments:raw.comments,assigned:raw.assignees?.length||0,checkedAt:Date.now(),linked:links?.[0]||null};
       }));
     }
     if (path === "/issue") {

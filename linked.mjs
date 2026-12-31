@@ -15,7 +15,7 @@ export async function linkedPRs(refs, request) {
           pageInfo { hasPreviousPage }
           nodes { ... on CrossReferencedEvent { source { __typename ... on PullRequest { number title url state isDraft } } } }
         }
-        comments(last:20) { nodes { author { __typename login } createdAt url body isMinimized } }
+        comments(last:20) { totalCount nodes { author { __typename login } createdAt url body isMinimized } }
         closedByPullRequestsReferences(first:5, includeClosedPrs:false, excludeUserLinked:false) {
           totalCount nodes { number title url state isDraft }
         }
@@ -36,7 +36,11 @@ export async function linkedPRs(refs, request) {
       Array.isArray(comments) && !failed("comments")
         ? detectClaims(comments)
         : undefined;
-    const unavailable = claims ? { count: null, pulls: [], claims } : null;
+    const total = data?.[alias]?.issue?.comments?.totalCount;
+    const activity = Number.isInteger(total) && total >= 0 && !failed("comments")
+      ? { comments: total, checkedAt: Date.now() } : {};
+    const unavailable = claims || activity.checkedAt
+      ? { count: null, pulls: [], ...activity, ...(claims ? {claims} : {}) } : null;
     const issue = data?.[alias]?.issue;
     const links = issue?.closedByPullRequestsReferences;
     const timeline = issue?.timelineItems;
@@ -62,6 +66,6 @@ export async function linkedPRs(refs, request) {
     }
     const pulls=[...found.values()];
     if(!pulls.length && !complete)return unavailable;
-    return { count:pulls.length, pulls, ...(complete?{}:{incomplete:true}), ...(claims?{claims}:{}) };
+    return { count:pulls.length, pulls, ...activity, ...(complete?{}:{incomplete:true}), ...(claims?{claims}:{}) };
   });
 }

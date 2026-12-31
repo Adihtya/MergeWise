@@ -290,7 +290,7 @@ test("MergeWise browser checks", async (t) => {
     await p.route('**/profile',r=>{const change=r.request().postDataJSON();if(change.action==='activity'){data.activity=updateActivity(data.activity,change);return r.fulfill({json:{activity:data.activity}});}return r.fulfill({json:{}});});
     await p.route('**/search?*',r=>r.fulfill({json:{items:[issue,{...issue,number:2,title:'React second issue',url:'https://github.com/org/project/issues/2'}]}}));
     await p.route('**/linked',r=>r.fulfill({json:[]}));
-    await p.route('**/availability?*',r=>r.fulfill({json:{state:'closed',assigned:1,checkedAt:Date.now(),linked:null}}));
+    await p.route('**/availability?*',r=>r.fulfill({json:{state:'closed',assigned:1,comments:4,checkedAt:Date.now(),linked:{count:1,pulls:[{number:7,title:'Fix',url:'https://github.com/org/project/pull/7'}]}}}));
     await p.route('**/repository-guide?*',r=>r.fulfill({json:{readme:'https://github.com/org/project/blob/main/README.md',contributing:'https://github.com/org/project/blob/main/CONTRIBUTING.md',setup:'# Setup\nnpm ci\n<script>unsafe</script>'}}));
     await p.goto(host);
     const labelGroup=p.locator('#list article').first().locator('.label-overflow');
@@ -302,6 +302,8 @@ test("MergeWise browser checks", async (t) => {
     assert.equal(await labelGroup.locator('div.tags').isVisible(),false);
     assert.ok(await p.locator('#list article time[datetime]').first().getAttribute('title'));
     await p.locator('.title').first().click();await p.getByText(/Status changed.*Closed/).waitFor();
+    assert.equal(await p.locator('[data-comment-ref]').first().innerText(),'4');
+    assert.equal(await p.locator('.pullDetail a').first().getAttribute('href'),'https://github.com/org/project/pull/7');
     await p.locator('#repositoryGuide summary').click();await p.getByText('Contributing guidelines',{exact:true}).waitFor();
     assert.match(await p.locator('.setup-excerpt').innerText(),/npm ci/);assert.equal(await p.locator('#guideContent script').count(),0);
     await p.locator('#close').click();
@@ -701,7 +703,7 @@ test("MergeWise browser checks", async (t) => {
         return r.fulfill({
           json: [
             {
-              count: 1, incomplete: true,
+              count: 1, incomplete: true, comments: 37,
               pulls: [
                 {
                   number: 7,
@@ -731,6 +733,7 @@ test("MergeWise browser checks", async (t) => {
       await p.getByText("No open linked PRs").waitFor();
       await p.getByText("Linked PRs unavailable").waitFor();
       await p.getByText("At least 1 open linked PR →",{exact:true}).waitFor();
+      assert.equal(await p.locator("[data-comment-ref]").first().innerText(), "37");
       await p.click(".hasPull");
       assert.equal(
         await p.innerText(".pullDetail a"),
@@ -5828,12 +5831,14 @@ test('linked PRs combine closing links and timeline references conservatively', 
     r7:base([pr]),
     r8:base(),
   };
+  data.r0.issue.comments = {totalCount:37,nodes:[]};
   delete data.r5.issue.timelineItems;
   data.r7.issue.closedByPullRequestsReferences.totalCount=2;
   const result=await linkedPRs(Object.keys(data).map((_,i)=>'org/repo#'+(i+1)),async query=>{
     assert.match(query,/timelineItems\(last:50, itemTypes:\[CROSS_REFERENCED_EVENT\]\)/);
     return {data,errors:[{path:['r8','issue','timelineItems']}]};
   });
+  assert.equal(result[0].comments,37);
   assert.deepEqual(result[0].pulls,[{...pr,referenced:true}]);
   assert.equal(result[1].count,1);assert.equal(result[1].pulls[0].referenced,undefined);
   assert.equal(result[2].count,0);
