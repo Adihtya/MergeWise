@@ -1,3 +1,11 @@
+export const discoverMinStars = 2000;
+
+export function discoverEligibility(projects) {
+  const swocNames = new Set(projects.map(project => project.repo.toLowerCase()));
+  return (repo, stars) => Number.isFinite(stars) && stars >= discoverMinStars &&
+    !swocNames.has(repo.toLowerCase());
+}
+
 import {searchMatch} from "./relevance.mjs";
 // Search a bounded public sample without making a GitHub call per keyword.
 const indexedText = new WeakMap();

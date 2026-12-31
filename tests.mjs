@@ -3800,10 +3800,10 @@ test("GitHub login, state validation, session and logout", async (t) => {
       if (url === "https://api.github.com/repos/demo/web/git/blobs/abc")
         return Response.json({content:Buffer.from(JSON.stringify({dependencies:{react:"19"}})).toString("base64")});
       if(url.startsWith("https://api.github.com/search/issues?") && new URL(url).searchParams.get("q").includes("starfixture")){
-        return Response.json({total_count:3,items:[999,1000,0].map((n,i)=>({id:i,repository_url:"https://api.github.com/repos/org/r"+i,number:i+1,title:"x",labels:[],assignees:[],created_at:"2026-01-01",updated_at:"2026-01-01",html_url:"https://github.com/org/r"+i+"/issues/"+(i+1)}))});
+        return Response.json({total_count:3,items:[1999,2000,0].map((n,i)=>({id:i,repository_url:"https://api.github.com/repos/org/r"+i,number:i+1,title:"x",labels:[],assignees:[],created_at:"2026-01-01",updated_at:"2026-01-01",html_url:"https://github.com/org/r"+i+"/issues/"+(i+1)}))});
       }
       if(url==="https://api.github.com/graphql" && JSON.parse(options.body).query.includes("stargazerCount"))
-        return Response.json({data:{r0:{stargazerCount:999},r1:{stargazerCount:1000},r2:null}});
+        return Response.json({data:{r0:{stargazerCount:1999},r1:{stargazerCount:2000},r2:null}});
       if(url.startsWith("https://api.github.com/search/issues?")){
         if(new URL(url).searchParams.get("q").includes("Python"))
           return Response.json({items:[],total_count:0});
@@ -5738,7 +5738,15 @@ test("public index has bounded public rows, star eligibility and stable paginati
  const {readFile}=await import('node:fs/promises');
  const snapshot=JSON.parse(await readFile('data/issue-index.json'));
  assert.ok(snapshot.repos.length>190);
- const rows=snapshot.repos.filter(r=>r.stars>=1000).flatMap(r=>r.items);
+ const {discoverEligibility}=await import('./preview.mjs');
+ const catalog=JSON.parse(await readFile('data/swoc.json'));
+ const eligible=discoverEligibility(catalog.projects);
+ assert.equal(eligible('org/repo',1999),false);
+ assert.equal(eligible('org/repo',2000),true);
+ assert.equal(eligible('org/repo',30000),true);
+ assert.equal(eligible(catalog.projects[0].repo.toUpperCase(),50000),false);
+ assert.equal(eligible('org/repo',undefined),false);
+ const rows=snapshot.repos.filter(r=>!r.swoc && eligible(r.repo,r.stars)).flatMap(r=>r.items);
  const p=new URLSearchParams();
  const first=previewItems(rows,p,[],Date.now(),20,0);
  const second=previewItems(rows,p,[],Date.now(),20,20);

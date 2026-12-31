@@ -1,7 +1,7 @@
 import {issueURL,validateTech,validatePreferences,validateBookmark,readJSON,securityHeaders,createLimiter} from "./security.mjs";
 import {normalizeActivity,updateActivity} from "./activity.mjs";
 import {collectBalancedIssues} from "./balanced-issues.mjs";
-import {previewItems} from "./preview.mjs";
+import {discoverEligibility, discoverMinStars, previewItems} from "./preview.mjs";
 import { publicCache } from "./public-cache.mjs";
 import {
   firstTeamReplyDuration,
@@ -49,6 +49,7 @@ if (process.env.RENDER && process.env.MERGEWISE_STORAGE !== "firestore")
   throw Error("Render requires Firestore; local disk is ephemeral.");
 const swoc = JSON.parse(await readFile(new URL("./data/swoc.json", import.meta.url), "utf8"));
 const swocRepos = new Set(swoc.projects.map(p => p.repo));
+const eligibleForDiscover = discoverEligibility(swoc.projects);
 const store = await createStore();
 const cache = new Map();
 const key = () => randomBytes(32).toString("hex");
@@ -183,18 +184,27 @@ setInterval(async()=>{
 },10000).unref();
 async function indexedFeed(p,winter) {
   const page=Math.min(1000,Math.max(1,Number(p.get("page"))||1));
-  indexRows ??= {
-    discover:issueIndex.repos.filter(r=>r.stars>=1000).flatMap(r=>r.items.map(i=>({...i,indexCheckedAt:r.checkedAt||r.updatedAt||issueIndex.updatedAt}))),
-    swoc:issueIndex.repos.filter(r=>r.swoc&&swocRepos.has(r.repo)).flatMap(r=>r.items.map(i=>({...i,indexCheckedAt:r.checkedAt||r.updatedAt||issueIndex.updatedAt}))),
-  };
-  let rows=indexRows[winter?"swoc":"discover"];
+  if (!indexRows) {
+    indexRows = { discover: [], swoc: [], counts: { discover: 0, swoc: 0 } };
+    for (const repo of issueIndex.repos) {
+      const feed = swocRepos.has(repo.repo) ? "swoc" : "discover";
+      if (feed === "discover" && (repo.swoc || !eligibleForDiscover(repo.repo, repo.stars))) continue;
+      indexRows.counts[feed]++;
+      const indexCheckedAt = repo.checkedAt || repo.updatedAt || issueIndex.updatedAt;
+      for (const item of repo.items) {
+        if (item.repo === repo.repo) indexRows[feed].push({ ...item, indexCheckedAt });
+      }
+    }
+  }
+  const feed = winter ? "swoc" : "discover";
+  let rows = indexRows[feed];
   if(p.has("repo"))rows=rows.filter(i=>i.repo===p.get("repo"));
   const query=new URLSearchParams(p);
   if(p.get("mode")==="uncommented")query.set("free","1");
   const filtered=p.get("mode")==="uncommented"?rows.filter(i=>i.comments===0):rows;
   const items=previewItems(filtered,query,languages,Date.now(),11,(page-1)*10);
   return {items:items.slice(0,10),more:items.length>10,indexed:true,updatedAt:issueIndex.updatedAt,
-    coverage:{repositories:issueIndex.repos.filter(r=>winter?r.swoc:r.stars>=1000).length,
+    coverage:{repositories:p.has("repo") ? Number(rows.length > 0) : indexRows.counts[feed],
       issues:rows.length,failedRepositories:issueIndex.failed.length},
     stale:Date.now()-issueIndex.updatedAt>3600000};
 }
@@ -224,7 +234,7 @@ async function preview(p, winter) {
         if(row.private) throw Error("Public repository required");
         return {stargazers_count:row.stargazers_count,language:row.language};
       })).value;
-      if (!data.private && data.stargazers_count>=1000) metadata.set(repo,data.language);
+      if (!data.private && eligibleForDiscover(repo, data.stargazers_count)) metadata.set(repo,data.language);
     }));
     return rows.filter(i=>winter || metadata.has(i.repo)).map(i=>({...i,repo_language:metadata.get(i.repo)}));
   });
@@ -343,7 +353,7 @@ async function search(p, s) {
     }));
   }
   const items = candidates
-    .filter((i) => stars.get(i.repo) >= 1000)
+    .filter((i) => eligibleForDiscover(i.repo, stars.get(i.repo)))
     .map((i) => ({ ...i, repo_language: languagesByRepo.get(i.repo) }))
     .sort((a, b) =>
       sort === "comments"
@@ -353,7 +363,7 @@ async function search(p, s) {
     );
   return {
     items,
-    coverage: {candidates:candidates.length, excludedByStars:candidates.filter(i=>stars.has(i.repo)&&stars.get(i.repo)<1000).length,
+    coverage: {candidates:candidates.length, excludedByStars:candidates.filter(i=>stars.has(i.repo)&&stars.get(i.repo)<discoverMinStars).length,
       unknownRepositories:repositories.filter(repo=>!stars.has(repo)).length},
     more: page < 50 && results.some((r) => r.total_count > 20 * page),
     retryAt: limited?.until,

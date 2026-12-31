@@ -1594,16 +1594,16 @@ async function load(next = false, alreadySaved = false) {
     }
     if (r.indexed) {
       el("coverage").hidden=false;
-      el("coverage").textContent="Searching "+r.coverage.issues+" indexed issues across "+r.coverage.repositories+" repositories. Updated "+new Date(r.updatedAt).toLocaleString()+". Coverage is sampled and may omit issues.";
+      el("coverage").textContent="Searching "+r.coverage.issues+" indexed issues across "+r.coverage.repositories+(current === "swoc" ? " SWOC repositories" : " repositories with 2,000+ stars")+". Updated "+new Date(r.updatedAt).toLocaleString()+". Coverage is sampled and may omit issues.";
     }
     if (r.preview || (!items.length && r.more && !r.retryAt)) {
-      const scope = current === "swoc" ? "SWOC" : "repositories with 1,000+ stars";
+      const scope = current === "swoc" ? "SWOC" : "repositories with 2,000+ stars";
       el("coverage").textContent = r.preview
-        ? "Quick preview from selected " + (current === "swoc" ? "SWOC projects" : "repositories with 1,000+ stars") + ". Search more projects below."
+        ? "Quick preview from selected " + (current === "swoc" ? "SWOC projects" : "repositories with 2,000+ stars") + ". Search more projects below."
         : r.coverage?.unknownRepositories
           ? "Some repository checks failed. More issues may be available after retrying."
           : r.coverage?.excludedByStars
-          ? r.coverage.excludedByStars + " candidates in this batch were below the 1,000-star minimum. Search the next batch."
+          ? r.coverage.excludedByStars + " candidates in this batch were below the 2,000-star minimum. Search the next batch."
           : "More results may be available in " + scope + ".";
       el("coverage").hidden = false;
       if (!items.length) el("list").innerHTML = '<div class="message">No matches in this batch.</div>';

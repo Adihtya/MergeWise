@@ -59,7 +59,7 @@ Start with Discover or SWOC. Sign in with GitHub to edit your profile, open **Fo
 
 Searches run against a shared public issue index. Each user's saved skills and preferences drive their personalized ranking. Balanced collection includes recent, good-first-issue and help-wanted issues, with duplicates removed.
 
-- **Discover** keeps the 1,000-star repository minimum. **SWOC** follows its official repository allowlist.
+- **Discover** shows issues from repositories with at least 2,000 stars and excludes SWOC projects. **SWOC** follows its official repository allowlist.
 - **Firestore** preserves index refreshes across restarts. Search requests read the backend's in-memory index.
 - **Coverage is sampled**, with up to 75 collected issues per repository and ten cards per page. Freshness and coverage are visible in the app.
 - **Live checks** can reuse results for up to 30 seconds. GitHub quotas and free-host cold starts can affect availability and loading.
